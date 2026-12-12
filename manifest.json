@@ -1,0 +1,69 @@
+{
+  "manifest_version": 3,
+  "name": "YT AdShield - Chặn Quảng Cáo YouTube",
+  "version": "1.5.0",
+  "description": "Chặn quảng cáo video, banner, Shorts, cảnh báo AdBlock và tự động bỏ qua đoạn tài trợ trên YouTube.",
+  "permissions": [
+    "storage",
+    "declarativeNetRequest",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.googlevideo.com/*",
+    "*://*.doubleclick.net/*",
+    "*://*.googlesyndication.com/*",
+    "*://*.googleadservices.com/*",
+    "https://sponsor.ajay.app/*"
+  ],
+  "commands": {
+    "toggle-adblock": {
+      "suggested_key": {
+        "default": "Alt+Shift+A"
+      },
+      "description": "Bật hoặc tắt nhanh YT AdShield"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "YT AdShield",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "yt_ad_rules",
+        "enabled": true,
+        "path": "rules/yt-ads.json"
+      }
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["content/page-interceptor.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "css": ["styles/hide-ads.css"],
+      "js": ["content/ad-blocker.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}

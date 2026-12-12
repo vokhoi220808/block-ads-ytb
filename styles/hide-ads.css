@@ -1,0 +1,74 @@
+/* Ẩn các thành phần quảng cáo trên giao diện YouTube khi extension và chế độ chặn UI đang bật */
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) #masthead-ad,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) #player-ads,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-ad-slot-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-banner-promo-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-video-masthead-ad-v3-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-in-feed-ad-layout-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-promoted-sparkles-web-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-display-ad-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-companion-slot-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-action-companion-ad-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-promoted-video-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-statement-banner-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-brand-video-singleton-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-reel-video-renderer:has(ytd-ad-slot-renderer),
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-rich-item-renderer:has(ytd-ad-slot-renderer),
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-rich-section-renderer:has(ytd-statement-banner-renderer),
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) .ytp-ad-overlay-container,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) .ytp-ad-message-container,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) .ytp-ad-player-overlay-flyout-cta,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) .ytd-mealbar-promo-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytmusic-mealbar-promo-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytmusic-statement-banner-renderer,
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"] {
+  display: none !important;
+}
+
+/* Thông báo nhanh gọn trong player khi bỏ qua quảng cáo / đoạn tài trợ */
+#yt-adshield-toast {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 9999;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: rgba(15, 15, 18, 0.86);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #f4f4f6;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  backdrop-filter: blur(6px);
+}
+
+#yt-adshield-toast.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Đánh dấu các đoạn SponsorBlock trên thanh tiến trình video */
+.yt-adshield-marker {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  z-index: 42;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+.yt-adshield-marker.cat-sponsor {
+  background: #10b981;
+}
+
+.yt-adshield-marker.cat-selfpromo {
+  background: #f59e0b;
+}
+
+.yt-adshield-marker.cat-interaction {
+  background: #a855f7;
+}

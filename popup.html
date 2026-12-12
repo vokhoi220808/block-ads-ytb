@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YT AdShield</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <div class="logo">
+          <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="ytAdShieldGrad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FF3B5C" />
+                <stop offset="100%" stop-color="#B91C1C" />
+              </linearGradient>
+            </defs>
+            <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#ytAdShieldGrad)" stroke="rgba(255,255,255,0.28)" stroke-width="1" />
+            <path d="M18 7.5L26.5 11V18.2C26.5 23.1 22.8 26.8 18 28.5C13.2 26.8 9.5 23.1 9.5 18.2V11L18 7.5Z" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.92)" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M15.6 14.3L22.2 18L15.6 21.7V14.3Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div>
+          <h1>YT AdShield</h1>
+          <p class="subtitle">v1.5 • YouTube &amp; YT Music</p>
+        </div>
+      </div>
+
+      <label class="switch" aria-label="Bật hoặc tắt chặn quảng cáo">
+        <input type="checkbox" id="toggle-enabled" />
+        <span class="slider"></span>
+      </label>
+    </header>
+
+    <div id="status-banner" class="status-banner active">
+      <span class="dot"></span>
+      <span id="status-text">Đang bảo vệ trên YouTube</span>
+    </div>
+
+    <section class="stats-grid">
+      <div class="stat-card">
+        <span class="stat-label">Hôm nay</span>
+        <strong id="blocked-today" class="stat-value">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Tổng chặn</span>
+        <strong id="blocked-total" class="stat-value">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Tiết kiệm</span>
+        <strong id="time-saved" class="stat-value">0s</strong>
+      </div>
+    </section>
+
+    <section id="channel-box" class="panel hidden">
+      <div class="channel-row">
+        <div class="channel-meta">
+          <span class="panel-label">Kênh đang xem</span>
+          <strong id="channel-name" class="channel-name">---</strong>
+        </div>
+        <button id="toggle-whitelist" class="btn btn-sm" type="button">
+          Bỏ qua kênh
+        </button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title">Tùy chọn chặn</div>
+      <label class="option-row">
+        <span>Chặn quảng cáo Video &amp; Player</span>
+        <input type="checkbox" id="opt-video" />
+      </label>
+      <label class="option-row">
+        <span>Tự động tua &amp; bấm Bỏ qua</span>
+        <input type="checkbox" id="opt-skip" />
+      </label>
+      <label class="option-row">
+        <span>Ẩn Banner, Feed &amp; Shorts Ads</span>
+        <input type="checkbox" id="opt-ui" />
+      </label>
+      <label class="option-row">
+        <span>Bỏ qua đoạn tài trợ (SponsorBlock)</span>
+        <input type="checkbox" id="opt-sponsor" />
+      </label>
+    </section>
+
+    <section id="whitelist-panel" class="panel hidden">
+      <div class="panel-title">Kênh đang cho phép quảng cáo</div>
+      <ul id="whitelist-list" class="whitelist-list"></ul>
+    </section>
+
+    <footer class="actions">
+      <button id="reload-yt" class="btn btn-secondary" type="button">
+        Tải lại
+      </button>
+      <button id="export-cfg" class="btn btn-ghost" type="button" title="Xuất cài đặt &amp; whitelist">
+        Xuất
+      </button>
+      <button id="import-cfg" class="btn btn-ghost" type="button" title="Nhập cài đặt &amp; whitelist">
+        Nhập
+      </button>
+      <button id="reset-stats" class="btn btn-ghost" type="button">
+        Đặt lại
+      </button>
+      <input type="file" id="import-file" accept=".json,application/json" class="hidden" />
+    </footer>
+    <p class="shortcut-hint">Phím tắt bật/tắt nhanh: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>A</kbd></p>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

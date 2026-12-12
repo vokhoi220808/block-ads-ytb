@@ -1,0 +1,10 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+
+# Packaged releases & Chrome generated metadata
+*.zip
+dist/
+_metadata/

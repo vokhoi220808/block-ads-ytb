@@ -487,7 +487,9 @@
             ? video.duration
             : 15;
         reportBlocked(1, estimatedAdSec);
-        showToast('Đã bỏ qua quảng cáo');
+        if (!interstitialActive) {
+          showToast('Đã bỏ qua quảng cáo');
+        }
       }
 
       if (adFastLoopId === null) {

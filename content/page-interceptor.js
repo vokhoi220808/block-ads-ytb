@@ -4,7 +4,8 @@
   if (window.__ytAdShieldMainLoaded) return;
   window.__ytAdShieldMainLoaded = true;
 
-  const PLAYER_ARRAY_AD_KEYS = ['adPlacements', 'playerAds', 'adSlots'];
+  // Optional YouTube ad fields (omitted natively on Premium / non-monetized videos)
+  const PLAYER_AD_KEYS = ['adPlacements', 'playerAds', 'adSlots'];
 
   const UI_AD_RENDERER_KEYS = new Set([
     'adSlotRenderer',
@@ -22,7 +23,7 @@
   ]);
 
   const PLAYER_API_RE =
-    /(\/youtubei\/v1\/(player(?:\/ad_break)?|reel\/reel_item_watch)(?:\?|$)|\/watch\?.*pbj=1)/;
+    /(\/youtubei\/v1\/(watch|player(?:\/ad_break)?|reel\/reel_item_watch)(?:\?|$)|\/watch\?.*pbj=1)/;
   const UI_API_RE = /\/youtubei\/v1\/(next|browse|search)(?:\?|$)/;
 
   const isVideoBlockingEnabled = () => {
@@ -48,26 +49,6 @@
       window.dispatchEvent(new CustomEvent('yt-adshield-blocked', { detail: { count } }));
     } catch {
       // Ignore dispatch errors
-    }
-  };
-
-  const parseYouTubeJson = (text) => {
-    if (!text || typeof text !== 'string') return null;
-    let prefix = '';
-    let body = text;
-    if (body.startsWith(")]}'")) {
-      const nl = body.indexOf('\n');
-      if (nl !== -1) {
-        prefix = body.slice(0, nl + 1);
-        body = body.slice(nl + 1);
-      }
-    }
-    const trimmed = body.trimStart();
-    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null;
-    try {
-      return { prefix, data: JSON.parse(body) };
-    } catch {
-      return null;
     }
   };
 
@@ -112,7 +93,8 @@
     return false;
   };
 
-  // Safe player response cleaner: preserves streamingData, playbackTracking, and playerConfig
+  // uBlock-style json-prune for player payloads:
+  // Deletes optional ad keys (making truthy checks falsy) while preserving streamingData/playbackTracking/playerConfig.
   const stripPlayerAds = (data) => {
     if (!data || typeof data !== 'object') return false;
     let removed = false;
@@ -126,9 +108,9 @@
       return removed;
     }
 
-    for (const key of PLAYER_ARRAY_AD_KEYS) {
-      if (Array.isArray(data[key]) && data[key].length > 0) {
-        data[key] = [];
+    for (const key of PLAYER_AD_KEYS) {
+      if (key in data) {
+        delete data[key];
         removed = true;
       }
     }
@@ -226,6 +208,18 @@
     return false;
   };
 
+  const hasPlayerAdCandidate = (obj) =>
+    Boolean(
+      obj &&
+        typeof obj === 'object' &&
+        ('adPlacements' in obj ||
+          'playerAds' in obj ||
+          'adSlots' in obj ||
+          'playerResponse' in obj ||
+          'auxiliaryUi' in obj)
+    );
+
+  // 1. Hook initial global HTML payloads (ytInitialPlayerResponse & ytInitialData)
   const hookInitialGlobal = (propName, cleaner) => {
     let cached = window[propName];
     if (cached && typeof cached === 'object') {
@@ -270,54 +264,79 @@
     // Ignore
   }
 
-  // Intercept window.fetch cleanly for player, ad_break, Shorts, pbj, next, browse, and search APIs
-  const originalFetch = window.fetch;
-  window.fetch = async function (...args) {
-    const response = await originalFetch.apply(this, args);
-    if (!response || !response.ok) return response;
-
-    const url = response.url || (typeof args[0] === 'string' ? args[0] : args[0]?.url || '');
-    const isPlayer = PLAYER_API_RE.test(url);
-    const isUi = !isPlayer && UI_API_RE.test(url);
-    if (!isPlayer && !isUi) return response;
-
-    if (isPlayer && !isVideoBlockingEnabled()) return response;
-    if (isUi && !isUiBlockingEnabled() && !isVideoBlockingEnabled()) return response;
-
-    try {
-      const contentType = response.headers.get('content-type') || '';
-      if (!contentType.includes('json') && !contentType.includes('text')) return response;
-
-      const clone = response.clone();
-      const text = await clone.text();
-      const parsed = parseYouTubeJson(text);
-      if (!parsed) return response;
-
-      const changed = isPlayer ? cleanPlayerPayload(parsed.data) : cleanUiPayload(parsed.data);
-      if (changed) {
-        const headers = new Headers(response.headers);
-        headers.delete('content-length');
-        headers.delete('content-encoding');
-        const cleanedResp = new Response(parsed.prefix + JSON.stringify(parsed.data), {
-          status: response.status,
-          statusText: response.statusText,
-          headers
-        });
-        try {
-          Object.defineProperty(cleanedResp, 'url', { value: response.url });
-        } catch {
-          // Ignore if non-configurable
-        }
-        return cleanedResp;
-      }
-    } catch {
-      // Fall back to untouched original response on any error
+  // 2. Ultra-fast O(1) JSON.parse prune (catches /youtubei/v1/watch multipart/mixed ReadableStream chunks!)
+  // Only deletes optional player ad keys; never runs recursive UI traversal or touches playback structures.
+  const origJsonParse = JSON.parse;
+  JSON.parse = function (...args) {
+    const result = origJsonParse.apply(this, args);
+    if (!result || typeof result !== 'object' || !isVideoBlockingEnabled()) {
+      return result;
     }
 
-    return response;
+    try {
+      if (hasPlayerAdCandidate(result)) {
+        if (stripPlayerAds(result)) {
+          notifyBlocked(1);
+        }
+      } else if (Array.isArray(result) && result.length > 0 && result.length <= 12) {
+        for (const item of result) {
+          if (hasPlayerAdCandidate(item) && stripPlayerAds(item)) {
+            notifyBlocked(1);
+          }
+        }
+      }
+    } catch {
+      // Ignore frozen/sealed objects
+    }
+
+    return result;
   };
 
-  // Intercept XMLHttpRequest BEFORE YouTube's own onreadystatechange/addEventListener handlers run
+  // 3. Hook Response.prototype.json (catches native C++ fetch().then(r => r.json()) which bypasses JSON.parse)
+  const origRespJson = Response.prototype.json;
+  Response.prototype.json = async function () {
+    const data = await origRespJson.call(this);
+    const url = this.url || '';
+    const isPlayer = PLAYER_API_RE.test(url);
+    const isUi = !isPlayer && UI_API_RE.test(url);
+
+    if (isPlayer && isVideoBlockingEnabled()) {
+      try {
+        cleanPlayerPayload(data);
+      } catch {
+        // Ignore
+      }
+    } else if (isUi && (isUiBlockingEnabled() || isVideoBlockingEnabled())) {
+      try {
+        cleanUiPayload(data);
+      } catch {
+        // Ignore
+      }
+    }
+    return data;
+  };
+
+  // 4. Hook XMLHttpRequest before YouTube's own handlers run
+  const parseYouTubeJson = (text) => {
+    if (!text || typeof text !== 'string') return null;
+    let prefix = '';
+    let body = text;
+    if (body.startsWith(")]}'")) {
+      const nl = body.indexOf('\n');
+      if (nl !== -1) {
+        prefix = body.slice(0, nl + 1);
+        body = body.slice(nl + 1);
+      }
+    }
+    const trimmed = body.trimStart();
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null;
+    try {
+      return { prefix, data: origJsonParse(body) };
+    } catch {
+      return null;
+    }
+  };
+
   const cleanXhrIfReady = (xhr) => {
     if (xhr.__ytAdShieldHandled || xhr.readyState !== 4 || xhr.status !== 200) return;
     if (xhr.responseType && xhr.responseType !== 'text' && xhr.responseType !== 'json') return;
@@ -360,7 +379,6 @@
     this.__ytAdShieldUrl = typeof url === 'string' ? url : String(url || '');
     this.__ytAdShieldHandled = false;
 
-    // Register inside open() so our listener runs before any YouTube addEventListener
     if (!this.__ytAdShieldListenerAdded) {
       this.__ytAdShieldListenerAdded = true;
       this.addEventListener('readystatechange', function () {
@@ -372,7 +390,6 @@
   };
 
   XMLHttpRequest.prototype.send = function (...args) {
-    // Wrap onreadystatechange & onload so we STILL run first even when YouTube uses property handlers
     if (typeof this.onreadystatechange === 'function' && !this.onreadystatechange.__ytAdShieldWrapped) {
       const origCb = this.onreadystatechange;
       const wrapped = function (...cbArgs) {
@@ -396,7 +413,7 @@
     return originalSend.apply(this, args);
   };
 
-  // Silently drop ad-only telemetry beacons
+  // 5. Silently drop ad-only telemetry beacons
   const AD_BEACON_RE =
     /(\/api\/stats\/ads|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adservice\.google\.com)/i;
   if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {

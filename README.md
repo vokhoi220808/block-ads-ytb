@@ -10,7 +10,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Manifest-V3-ef4444?style=for-the-badge" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-1.8.0-10b981?style=for-the-badge" alt="Version 1.8.0" />
+    <img src="https://img.shields.io/badge/Version-1.9.0-10b981?style=for-the-badge" alt="Version 1.9.0" />
     <img src="https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-3b82f6?style=for-the-badge" alt="Chromium Browsers" />
   </p>
 </div>
@@ -53,7 +53,7 @@ flowchart LR
 | Nhóm tính năng | Mô tả chi tiết |
 | :--- | :--- |
 | **Chặn tầng mạng (DNR)** | Chặn an toàn các domain/telemetry quảng cáo (`doubleclick.net`, `googlesyndication.com`, `googleadservices.com`, `adservice.google.com`, `google.com/pagead/`, `/api/stats/ads`, `qoe/watchtime/delayplay?adformat=`) mà không làm hỏng luồng phát video. |
-| **Lọc dữ liệu tầng `MAIN`** | Làm rỗng mảng `adPlacements`, `playerAds`, `adSlots` và lọc thẻ quảng cáo/cảnh báo AdBlock từ `ytInitialPlayerResponse`, `ytInitialData`, `raw_player_response`, `fetch` (`/youtubei/v1/player`, `ad_break`, `next`, `browse`, `search`) và `XMLHttpRequest` mà vẫn giữ nguyên `streamingData`, `playbackTracking` và `playerConfig`. |
+| **Lọc dữ liệu tầng `MAIN`** | Xóa sạch khóa tùy chọn `adPlacements`, `playerAds`, `adSlots` (kiểu `json-prune` của uBlock Origin) từ `ytInitialPlayerResponse`, `ytInitialData`, `raw_player_response`, `JSON.parse` (bắt trọn luồng `multipart/mixed` từ `/youtubei/v1/watch`), `Response.prototype.json` và `XMLHttpRequest`, đồng thời bảo toàn `streamingData`, `playbackTracking` và `playerConfig`. |
 | **Watchdog trình phát an toàn** | Quan sát riêng `#movie_player` (không làm lag DOM); ưu tiên bấm nút Skip, chỉ tua/tăng tốc khi buffer MSE đã sẵn sàng (`readyState >= 2`), và luôn khôi phục nguyên trạng âm lượng/tốc độ gốc khi hết quảng cáo. |
 | **Dọn giao diện, Shorts &amp; YT Music** | Ẩn banner, quảng cáo bảng tin bằng CSS class đảo ngược được (`.yt-adshield-hidden`, kèm thẻ cha tránh tạo ô trống), tự lướt qua reel quảng cáo trên YouTube Shorts và ẩn banner quảng bá trên YouTube Music. |
 | **Vượt cảnh báo AdBlock** | Tự động gỡ hộp thoại `ytd-enforcement-message-view-model` và phát tiếp video nếu bị tạm dừng. |
@@ -128,6 +128,7 @@ block-ads-ytb/
 
 ## Lịch sử phiên bản
 
+- **v1.9.0**: Chặn tận gốc quảng cáo & màn hình End-Card (Action Interstitial) ngay trên endpoint `/youtubei/v1/watch` (`multipart/mixed`) bằng cơ chế `json-prune` siêu nhẹ ($O(1)$) trên `JSON.parse` + `Response.prototype.json` (xóa hẳn khóa `adPlacements`, `playerAds`, `adSlots` thay vì để mảng rỗng `[]` vốn mang giá trị truthy), tránh hoàn toàn màn hình End-Card kiểm tra `event.isTrusted`.
 - **v1.8.0**: Sửa thứ tự chặn `XMLHttpRequest` (chạy trước callback của YouTube khi chuyển video SPA), hỗ trợ JSON tiền tố XSSI `)]}'` và mảng `pbj=1`; bổ sung phát hiện và bấm tự động màn hình thẻ kết thúc quảng cáo (**Action Interstitial** / nút **"Bỏ qua >|"**) bằng `querySelectorAll` + nhận diện chữ và quan sát trực tiếp `.ytp-ad-module`.
 - **v1.7.0**: Rà soát và sửa lỗi iframe/whitelist, chống race condition thống kê đa tab, chuyển ẩn DOM sang class đảo ngược được; bổ sung nút **Hoàn tác** SponsorBlock, hỗ trợ SponsorBlock cho Shorts, nhận diện kênh trên Shorts/YT Music, và tự động xác nhận hộp thoại *"Vẫn đang xem?"*.
 - **v1.6.0**: Sửa triệt để lỗi màn hình đen & crash trình phát (bỏ ẩn `<video>`, kiểm tra buffer MSE trước khi tua, bảo toàn `streamingData`/`playbackTracking`/`playerConfig`, tối ưu observer).

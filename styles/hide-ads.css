@@ -22,7 +22,11 @@ html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) .y
 html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) .ytd-mealbar-promo-renderer,
 html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytmusic-mealbar-promo-renderer,
 html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytmusic-statement-banner-renderer,
-html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"] {
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
+html:not([data-yt-adblock-enabled="false"]) yt-notification-action-renderer:has(a[href*="check_ad_blockers"]),
+html:not([data-yt-adblock-enabled="false"]) tp-yt-paper-toast:has(a[href*="check_ad_blockers"]),
+html:not([data-yt-adblock-enabled="false"]) snackbar-view-model:has(a[href*="check_ad_blockers"]),
+html:not([data-yt-adblock-enabled="false"]) .yt-adshield-interruption-hidden {
   display: none !important;
 }
 

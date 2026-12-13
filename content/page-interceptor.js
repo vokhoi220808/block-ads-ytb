@@ -4,6 +4,46 @@
   if (window.__ytAdShieldMainLoaded) return;
   window.__ytAdShieldMainLoaded = true;
 
+  // Stealth native-code masking so integrity checks on Function.prototype.toString see native signatures
+  const nativeFnMap = new WeakMap();
+  const origFnToString = Function.prototype.toString;
+
+  const maskedToString = function toString() {
+    if (nativeFnMap.has(this)) {
+      return nativeFnMap.get(this);
+    }
+    return origFnToString.call(this);
+  };
+  nativeFnMap.set(maskedToString, origFnToString.call(origFnToString));
+  try {
+    Function.prototype.toString = maskedToString;
+  } catch {
+    // Ignore if Function.prototype.toString is non-writable
+  }
+
+  const maskAsNative = (wrapped, original) => {
+    try {
+      nativeFnMap.set(wrapped, origFnToString.call(original));
+      Object.defineProperty(wrapped, 'name', { value: original.name, configurable: true });
+      Object.defineProperty(wrapped, 'length', { value: original.length, configurable: true });
+    } catch {
+      // Ignore descriptor errors
+    }
+    return wrapped;
+  };
+
+  // Satisfy YouTube's ad_status.js bait check immediately (equivalent to uBO set-constant google_ad_status 1)
+  try {
+    Object.defineProperty(window, 'google_ad_status', {
+      configurable: true,
+      enumerable: true,
+      get: () => 1,
+      set: () => {}
+    });
+  } catch {
+    window.google_ad_status = 1;
+  }
+
   // Optional YouTube ad fields (omitted natively on Premium / non-monetized videos)
   const PLAYER_AD_KEYS = ['adPlacements', 'playerAds', 'adSlots'];
 
@@ -94,7 +134,7 @@
   };
 
   // uBlock-style json-prune for player payloads:
-  // Deletes optional ad keys (making truthy checks falsy) while preserving streamingData/playbackTracking/playerConfig.
+  // Deletes optional ad keys while preserving streamingData, playbackTracking, and playerConfig.
   const stripPlayerAds = (data) => {
     if (!data || typeof data !== 'object') return false;
     let removed = false;
@@ -144,7 +184,6 @@
     return removed;
   };
 
-  // Safe UI cleaner: only splices ad entries from arrays; never leaves broken empty wrappers
   const stripUiAds = (node, depth = 0) => {
     if (!node || typeof node !== 'object' || depth > 12) return 0;
     let removedCount = 0;
@@ -264,10 +303,9 @@
     // Ignore
   }
 
-  // 2. Ultra-fast O(1) JSON.parse prune (catches /youtubei/v1/watch multipart/mixed ReadableStream chunks!)
-  // Only deletes optional player ad keys; never runs recursive UI traversal or touches playback structures.
+  // 2. Ultra-fast O(1) JSON.parse prune (catches /youtubei/v1/watch multipart/mixed chunks)
   const origJsonParse = JSON.parse;
-  JSON.parse = function (...args) {
+  const wrappedJsonParse = function parse(...args) {
     const result = origJsonParse.apply(this, args);
     if (!result || typeof result !== 'object' || !isVideoBlockingEnabled()) {
       return result;
@@ -291,10 +329,11 @@
 
     return result;
   };
+  JSON.parse = maskAsNative(wrappedJsonParse, origJsonParse);
 
-  // 3. Hook Response.prototype.json (catches native C++ fetch().then(r => r.json()) which bypasses JSON.parse)
+  // 3. Hook Response.prototype.json (catches native C++ fetch().then(r => r.json()))
   const origRespJson = Response.prototype.json;
-  Response.prototype.json = async function () {
+  const wrappedRespJson = async function json() {
     const data = await origRespJson.call(this);
     const url = this.url || '';
     const isPlayer = PLAYER_API_RE.test(url);
@@ -315,6 +354,7 @@
     }
     return data;
   };
+  Response.prototype.json = maskAsNative(wrappedRespJson, origRespJson);
 
   // 4. Hook XMLHttpRequest before YouTube's own handlers run
   const parseYouTubeJson = (text) => {
@@ -375,7 +415,7 @@
   const originalOpen = XMLHttpRequest.prototype.open;
   const originalSend = XMLHttpRequest.prototype.send;
 
-  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+  const wrappedOpen = function open(method, url, ...rest) {
     this.__ytAdShieldUrl = typeof url === 'string' ? url : String(url || '');
     this.__ytAdShieldHandled = false;
 
@@ -388,8 +428,9 @@
 
     return originalOpen.call(this, method, url, ...rest);
   };
+  XMLHttpRequest.prototype.open = maskAsNative(wrappedOpen, originalOpen);
 
-  XMLHttpRequest.prototype.send = function (...args) {
+  const wrappedSend = function send(...args) {
     if (typeof this.onreadystatechange === 'function' && !this.onreadystatechange.__ytAdShieldWrapped) {
       const origCb = this.onreadystatechange;
       const wrapped = function (...cbArgs) {
@@ -412,13 +453,14 @@
 
     return originalSend.apply(this, args);
   };
+  XMLHttpRequest.prototype.send = maskAsNative(wrappedSend, originalSend);
 
   // 5. Silently drop ad-only telemetry beacons
   const AD_BEACON_RE =
     /(\/api\/stats\/ads|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adservice\.google\.com)/i;
   if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-    const origSendBeacon = navigator.sendBeacon.bind(navigator);
-    navigator.sendBeacon = function (url, data) {
+    const origSendBeacon = navigator.sendBeacon;
+    const wrappedBeacon = function sendBeacon(url, data) {
       if (
         (isVideoBlockingEnabled() || isUiBlockingEnabled()) &&
         typeof url === 'string' &&
@@ -426,7 +468,8 @@
       ) {
         return true;
       }
-      return origSendBeacon(url, data);
+      return origSendBeacon.call(this, url, data);
     };
+    navigator.sendBeacon = maskAsNative(wrappedBeacon, origSendBeacon);
   }
 })();

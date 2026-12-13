@@ -10,7 +10,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Manifest-V3-ef4444?style=for-the-badge" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-1.9.0-10b981?style=for-the-badge" alt="Version 1.9.0" />
+    <img src="https://img.shields.io/badge/Version-2.0.0-10b981?style=for-the-badge" alt="Version 2.0.0" />
     <img src="https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-3b82f6?style=for-the-badge" alt="Chromium Browsers" />
   </p>
 </div>
@@ -52,8 +52,8 @@ flowchart LR
 
 | Category | Details |
 | :--- | :--- |
-| **Network Blocking (DNR)** | Safely blocks third-party ad networks and ad telemetry (`doubleclick.net`, `googlesyndication.com`, `googleadservices.com`, `adservice.google.com`, `google.com/pagead/`, `/api/stats/ads`, `qoe/watchtime/delayplay?adformat=`) without breaking YouTube playback. |
-| **`MAIN` World Interception** | Prunes optional `adPlacements`, `playerAds`, and `adSlots` keys (uBlock `json-prune` style) across `ytInitialPlayerResponse`, `ytInitialData`, `raw_player_response`, `JSON.parse` (catching `/youtubei/v1/watch` `multipart/mixed` streams), `Response.prototype.json`, and `XMLHttpRequest` while preserving `streamingData`, `playbackTracking`, and `playerConfig`. |
+| **Stealth Network Layer (DNR)** | Redirects YouTube's ad-bait scripts and probes (`ad_status.js`, `adsbygoogle.js`, `doubleclick/pagead/id`, `googlesyndication`, `adservice`) to local `200 OK` stubs (`stubs/`) in 0ms instead of triggering `ERR_BLOCKED_BY_CLIENT` delays. |
+| **Stealth `MAIN` Interception** | Sets `window.google_ad_status = 1`, masks `Function.prototype.toString` as `[native code]`, and prunes `adPlacements`, `playerAds`, and `adSlots` across `ytInitialPlayerResponse`, `ytInitialData`, `JSON.parse` (`/youtubei/v1/watch` `multipart/mixed`), `Response.prototype.json`, and `XMLHttpRequest` while preserving `streamingData`, `playbackTracking`, and `playerConfig`. |
 | **Safe Player Watchdog** | Observes `#movie_player` directly (zero main-thread lag); prioritizes skip buttons, only seeks/fast-forwards once the MSE buffer is ready (`readyState >= 2`), and reliably restores original audio/speed after ads end. |
 | **UI, Shorts &amp; YT Music** | Hides feed/banner ads using a reversible CSS class (`.yt-adshield-hidden`, collapsing single ad cards with no grid gaps), auto-skips ad reels in YouTube Shorts, and hides promo banners on YouTube Music. |
 | **Anti-Adblock Bypass** | Removes `ytd-enforcement-message-view-model` dialogs and resumes playback if YouTube pauses the video. |
@@ -99,7 +99,11 @@ block-ads-ytb/
 │   ├── page-interceptor.js     # MAIN world: ytInitial*, raw_player_response, fetch, XHR, sendBeacon
 │   └── ad-blocker.js           # Isolated world: player watchdog, DOM/Shorts, SponsorBlock + Undo, idle-confirm
 ├── rules/
-│   └── yt-ads.json             # Safe Declarative Net Request blocking rules
+│   └── yt-ads.json             # Stealth 200 OK DNR redirect & network blocking rules
+├── stubs/
+│   ├── ad_status.js            # Local stub setting window.google_ad_status = 1
+│   ├── noop.js                 # Local no-op JS stub preventing script.onerror bait triggers
+│   └── empty.json              # Local empty JSON stub for DCLKSTAT / telemetry probes
 ├── styles/
 │   └── hide-ads.css            # Reversible ad hiding (.yt-adshield-hidden), toast + Undo, SponsorBlock markers
 ├── icons/
@@ -123,6 +127,7 @@ block-ads-ytb/
 
 ## Changelog
 
+- **v2.0.0**: Mitigated artificial slow video loading and the *"Experiencing interruptions?"* (`#check_ad_blockers`) popup using local `200 OK` DNR stealth redirects (`stubs/ad_status.js`, `noop.js`, `empty.json`), proactive `window.google_ad_status = 1`, native `Function.prototype.toString` masking, interruption snackbar suppression, and single-pass combined DOM querying.
 - **v1.9.0**: Blocked ads and Action Interstitial end-cards at the source on `/youtubei/v1/watch` (`multipart/mixed` streams) via an $O(1)$ uBlock-style `json-prune` on `JSON.parse` + `Response.prototype.json`, deleting `adPlacements`, `playerAds`, and `adSlots` (instead of leaving truthy `[]`) so `event.isTrusted`-gated interstitials never load.
 - **v1.8.0**: Fixed `XMLHttpRequest` interceptor ordering (now cleans responses *before* YouTube's `onreadystatechange`/`addEventListener` runs on SPA navigation), added XSSI `)]}'` and `pbj=1` array handling, and added instant detection & auto-click for Ad Action Interstitial end-cards (*"Bỏ qua"* / *"Skip"*) via `querySelectorAll`, text fallback, and direct `.ytp-ad-module` observation.
 - **v1.7.0**: Full code audit fixes (iframe/whitelist bug, multi-tab stats race condition, reversible CSS hiding); added SponsorBlock **Undo** toast button, Shorts SponsorBlock support, Shorts/YT Music channel detection, and *"Still Watching?"* auto-confirm.

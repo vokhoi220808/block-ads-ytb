@@ -10,7 +10,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Manifest-V3-ef4444?style=for-the-badge" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-1.6.0-10b981?style=for-the-badge" alt="Version 1.6.0" />
+    <img src="https://img.shields.io/badge/Version-1.7.0-10b981?style=for-the-badge" alt="Version 1.7.0" />
     <img src="https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-3b82f6?style=for-the-badge" alt="Chromium Browsers" />
   </p>
 </div>
@@ -56,8 +56,9 @@ flowchart LR
 | **Safe Player Watchdog** | Observes `#movie_player` directly (zero main-thread lag); prioritizes skip buttons, only seeks/fast-forwards once MSE buffer is ready (`readyState >= 2`), and reliably restores original audio/speed after ads end. |
 | **UI, Shorts &amp; YT Music** | Hides feed/banner ads along with their parent grid containers (no blank gaps), auto-skips ad reels in YouTube Shorts, and hides promo banners on YouTube Music. |
 | **Anti-Adblock Bypass** | Removes `ytd-enforcement-message-view-model` dialogs and resumes playback if YouTube pauses the video. |
-| **SponsorBlock &amp; Progress Markers** | Skips `sponsor`, `selfpromo`, and `interaction` segments, merges adjacent segments, and renders colored markers on the video progress bar. |
-| **Channel Whitelist &amp; Backup** | One-click toggle to allow ads on favorite channels; export and import settings/whitelist via `yt-adshield-settings.json`. |
+| **SponsorBlock &amp; Undo Toast** | Skips `sponsor`, `selfpromo`, and `interaction` segments on both regular videos and YouTube Shorts, merges adjacent segments, renders progress bar markers, and includes a clickable **Undo** button on the player toast. |
+| **Auto-Confirm "Still Watching?"** | Automatically confirms *"Video paused. Continue watching?"* dialogs on YouTube and YouTube Music so playlists keep playing uninterrupted. |
+| **Channel Whitelist &amp; Backup** | Detects active channels across Videos, Channel pages, Shorts, and YouTube Music for one-click whitelisting; export/import settings via `yt-adshield-settings.json` with inline feedback. |
 | **Stats &amp; Shortcut** | Tracks ads blocked today, total blocked, and estimated time saved; quick toggle via `Alt + Shift + A`. |
 
 ## Installation

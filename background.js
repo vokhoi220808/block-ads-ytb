@@ -3,6 +3,7 @@
 const RULESET_ID = 'yt_ad_rules';
 const sponsorCache = new Map();
 const MAX_CACHE_ENTRIES = 100;
+let statsQueue = Promise.resolve();
 
 const getTodayKey = () => {
   const now = new Date();
@@ -48,6 +49,7 @@ const initDefaults = async () => {
     blockUiAds: true,
     autoSkipAds: true,
     skipSponsors: true,
+    autoConfirmWatching: true,
     whitelistedChannels: [],
     blockedTotal: 0,
     blockedToday: 0,
@@ -101,6 +103,46 @@ const fetchSponsorSegments = async (videoId) => {
   }
 };
 
+const enqueueStatsUpdate = (delta, savedDelta) => {
+  statsQueue = statsQueue
+    .then(async () => {
+      const today = getTodayKey();
+      const data = await chrome.storage.local.get({
+        enabled: true,
+        blockedTotal: 0,
+        blockedToday: 0,
+        timeSavedSeconds: 0,
+        lastResetDate: today
+      });
+
+      if (!data.enabled) {
+        return { ok: false };
+      }
+
+      const isSameDay = data.lastResetDate === today;
+      const nextTotal = (data.blockedTotal || 0) + delta;
+      const nextToday = (isSameDay ? data.blockedToday || 0 : 0) + delta;
+      const nextSaved = (data.timeSavedSeconds || 0) + savedDelta;
+
+      await chrome.storage.local.set({
+        blockedTotal: nextTotal,
+        blockedToday: nextToday,
+        timeSavedSeconds: nextSaved,
+        lastResetDate: today
+      });
+
+      return {
+        ok: true,
+        blockedTotal: nextTotal,
+        blockedToday: nextToday,
+        timeSavedSeconds: nextSaved
+      };
+    })
+    .catch(() => ({ ok: false }));
+
+  return statsQueue;
+};
+
 chrome.runtime.onInstalled.addListener(() => {
   initDefaults();
 });
@@ -120,10 +162,12 @@ chrome.commands.onCommand.addListener(async (command) => {
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     const activeTab = tabs[0];
     if (activeTab?.id && activeTab.url?.includes('youtube.com')) {
-      chrome.tabs.sendMessage(activeTab.id, {
-        type: 'ADSHIELD_TOGGLED',
-        enabled: nextEnabled
-      }).catch(() => {});
+      chrome.tabs
+        .sendMessage(activeTab.id, {
+          type: 'ADSHIELD_TOGGLED',
+          enabled: nextEnabled
+        })
+        .catch(() => {});
     }
   } catch {
     // Ignore tab query errors
@@ -132,7 +176,7 @@ chrome.commands.onCommand.addListener(async (command) => {
 
 chrome.storage.onChanged.addListener(async (changes, areaName) => {
   if (areaName !== 'local') return;
-  if (changes.enabled || changes.blockedToday) {
+  if (changes.enabled || changes.blockedToday || changes.lastResetDate) {
     const state = await chrome.storage.local.get({
       enabled: true,
       blockedToday: 0,
@@ -144,32 +188,10 @@ chrome.storage.onChanged.addListener(async (changes, areaName) => {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'AD_BLOCKED') {
-    const delta = Number(message.count) > 0 ? Number(message.count) : 0;
+    const delta = Number(message.count) > 0 ? Math.round(Number(message.count)) : 0;
     const savedDelta = Number(message.savedSeconds) > 0 ? Math.round(Number(message.savedSeconds)) : 0;
-    const today = getTodayKey();
 
-    chrome.storage.local.get(
-      { enabled: true, blockedTotal: 0, blockedToday: 0, timeSavedSeconds: 0, lastResetDate: today },
-      async (data) => {
-        if (!data.enabled) {
-          sendResponse({ ok: false });
-          return;
-        }
-
-        const isSameDay = data.lastResetDate === today;
-        const nextTotal = (data.blockedTotal || 0) + delta;
-        const nextToday = (isSameDay ? data.blockedToday || 0 : 0) + delta;
-        const nextSaved = (data.timeSavedSeconds || 0) + savedDelta;
-
-        await chrome.storage.local.set({
-          blockedTotal: nextTotal,
-          blockedToday: nextToday,
-          timeSavedSeconds: nextSaved,
-          lastResetDate: today
-        });
-        sendResponse({ ok: true, blockedTotal: nextTotal, blockedToday: nextToday, timeSavedSeconds: nextSaved });
-      }
-    );
+    enqueueStatsUpdate(delta, savedDelta).then(sendResponse);
     return true;
   }
 
@@ -182,10 +204,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message?.type === 'RESET_STATS') {
     const today = getTodayKey();
-    chrome.storage.local.set(
-      { blockedTotal: 0, blockedToday: 0, timeSavedSeconds: 0, lastResetDate: today },
-      () => sendResponse({ ok: true })
-    );
+    statsQueue = statsQueue
+      .then(() =>
+        chrome.storage.local.set({
+          blockedTotal: 0,
+          blockedToday: 0,
+          timeSavedSeconds: 0,
+          lastResetDate: today
+        })
+      )
+      .then(() => ({ ok: true }))
+      .catch(() => ({ ok: false }));
+
+    statsQueue.then(sendResponse);
     return true;
   }
 });

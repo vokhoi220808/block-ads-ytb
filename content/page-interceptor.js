@@ -222,6 +222,16 @@
   hookInitialGlobal('ytInitialPlayerResponse', cleanPlayerPayload);
   hookInitialGlobal('ytInitialData', cleanUiPayload);
 
+  // Clean embedded raw_player_response if ytplayer was already bootstrapped
+  try {
+    const rawResp = window.ytplayer?.config?.args?.raw_player_response;
+    if (rawResp && typeof rawResp === 'object') {
+      cleanPlayerPayload(rawResp);
+    }
+  } catch {
+    // Ignore
+  }
+
   // Intercept window.fetch cleanly for player, ad_break, next, browse, and search APIs
   const originalFetch = window.fetch;
   window.fetch = async function (...args) {
@@ -282,11 +292,13 @@
     const isUi = !isPlayer && UI_API_RE.test(url);
 
     if ((isPlayer && isVideoBlockingEnabled()) || (isUi && isUiBlockingEnabled())) {
+      this.__ytAdShieldHandled = false;
       this.addEventListener('readystatechange', function () {
-        if (this.readyState !== 4 || this.status !== 200) return;
+        if (this.__ytAdShieldHandled || this.readyState !== 4 || this.status !== 200) return;
         if (this.responseType && this.responseType !== 'text' && this.responseType !== 'json') {
           return;
         }
+        this.__ytAdShieldHandled = true;
 
         try {
           const raw = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);

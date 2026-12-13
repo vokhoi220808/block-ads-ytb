@@ -1,4 +1,5 @@
 /* Ẩn các thành phần quảng cáo trên giao diện YouTube khi extension và chế độ chặn UI đang bật */
+html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) .yt-adshield-hidden,
 html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) #masthead-ad,
 html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) #player-ads,
 html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) ytd-ad-slot-renderer,
@@ -31,9 +32,12 @@ html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) yt
   top: 16px;
   right: 16px;
   z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 7px 12px;
   border-radius: 8px;
-  background: rgba(15, 15, 18, 0.86);
+  background: rgba(15, 15, 18, 0.88);
   border: 1px solid rgba(239, 68, 68, 0.55);
   color: #f4f4f6;
   font-family: "Segoe UI", system-ui, sans-serif;
@@ -49,6 +53,23 @@ html:not([data-yt-adblock-enabled="false"]):not([data-yt-adblock-ui="false"]) yt
 #yt-adshield-toast.visible {
   opacity: 1;
   transform: translateY(0);
+}
+
+.yt-adshield-undo-btn {
+  pointer-events: auto;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.yt-adshield-undo-btn:hover {
+  background: rgba(239, 68, 68, 0.85);
+  border-color: rgba(239, 68, 68, 0.9);
 }
 
 /* Đánh dấu các đoạn SponsorBlock trên thanh tiến trình video */

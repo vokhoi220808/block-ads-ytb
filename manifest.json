@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YT AdShield - Chặn Quảng Cáo YouTube",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Chặn quảng cáo video, banner, Shorts, cảnh báo AdBlock và tự động bỏ qua đoạn tài trợ trên YouTube.",
   "permissions": [
     "storage",

@@ -10,7 +10,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Manifest-V3-ef4444?style=for-the-badge" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-1.6.0-10b981?style=for-the-badge" alt="Version 1.6.0" />
+    <img src="https://img.shields.io/badge/Version-1.7.0-10b981?style=for-the-badge" alt="Version 1.7.0" />
     <img src="https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-3b82f6?style=for-the-badge" alt="Chromium Browsers" />
   </p>
 </div>
@@ -56,8 +56,9 @@ flowchart LR
 | **Watchdog trình phát an toàn** | Quan sát riêng `#movie_player` (không làm lag DOM); ưu tiên bấm nút Skip, chỉ tua/tăng tốc khi buffer MSE đã sẵn sàng (`readyState >= 2`), và luôn khôi phục âm lượng/tốc độ gốc ngay khi hết quảng cáo. |
 | **Dọn giao diện &amp; Shorts / YT Music** | Ẩn banner, quảng cáo bảng tin (kèm thẻ cha để không tạo ô trống), tự lướt qua reel quảng cáo trên YouTube Shorts và ẩn banner quảng bá trên YouTube Music. |
 | **Vượt cảnh báo AdBlock** | Tự động gỡ hộp thoại `ytd-enforcement-message-view-model` và tiếp tục phát video nếu bị tạm dừng. |
-| **SponsorBlock &amp; Đánh dấu tiến trình** | Tự động bỏ qua đoạn `sponsor`, `selfpromo`, `interaction`; gộp đoạn liền kề và hiển thị vạch màu trên thanh tiến trình video. |
-| **Whitelist &amp; Sao lưu JSON** | Cho phép bật/tắt quảng cáo theo từng kênh để ủng hộ creator; hỗ trợ **Xuất / Nhập** toàn bộ cấu hình qua tệp `yt-adshield-settings.json`. |
+| **SponsorBlock &amp; Hoàn tác** | Tự động bỏ qua đoạn `sponsor`, `selfpromo`, `interaction` trên cả video thường lẫn YouTube Shorts; gộp đoạn liền kề, đánh dấu màu trên thanh tiến trình và có nút **Hoàn tác** ngay trên thông báo player. |
+| **Tự động giữ phát liên tục** | Tự động bấm xác nhận hộp thoại *"Video đã tạm dừng. Tiếp tục xem?"* trên YouTube và YouTube Music để nghe nhạc/xem playlist không bị gián đoạn. |
+| **Whitelist &amp; Sao lưu JSON** | Nhận diện kênh trên Video, Trang kênh, Shorts và YouTube Music để bỏ qua chỉ với 1 bấm; hỗ trợ **Xuất / Nhập** cấu hình (`yt-adshield-settings.json`) kèm thông báo trạng thái. |
 | **Thống kê &amp; Phím tắt** | Theo dõi số quảng cáo chặn hôm nay, tổng số đã chặn, thời gian ước tính tiết kiệm được; bật/tắt nhanh bằng `Alt + Shift + A`. |
 
 ## Cài đặt

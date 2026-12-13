@@ -25,7 +25,7 @@
         </div>
         <div>
           <h1>YT AdShield</h1>
-          <p class="subtitle">v1.6 • YouTube &amp; YT Music</p>
+          <p class="subtitle">v1.7 • YouTube &amp; YT Music</p>
         </div>
       </div>
 
@@ -85,12 +85,18 @@
         <span>Bỏ qua đoạn tài trợ (SponsorBlock)</span>
         <input type="checkbox" id="opt-sponsor" />
       </label>
+      <label class="option-row">
+        <span>Tự tiếp tục khi hỏi "Vẫn đang xem?"</span>
+        <input type="checkbox" id="opt-confirm" />
+      </label>
     </section>
 
     <section id="whitelist-panel" class="panel hidden">
       <div class="panel-title">Kênh đang cho phép quảng cáo</div>
       <ul id="whitelist-list" class="whitelist-list"></ul>
     </section>
+
+    <div id="popup-notice" class="notice hidden" role="status" aria-live="polite"></div>
 
     <footer class="actions">
       <button id="reload-yt" class="btn btn-secondary" type="button">

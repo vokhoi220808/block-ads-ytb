@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YT AdShield Pro — Dashboard</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="YT AdShield" width="38" height="38" />
+        <div>
+          <div class="title-row">
+            <h1>YT AdShield</h1>
+            <span class="pro-badge">PRO</span>
+          </div>
+          <span class="version" id="sidebar-version">v3.0.0</span>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-section="overview" data-i18n="navOverview">Tổng quan &amp; Phân tích</button>
+        <button class="nav-item" data-section="protection" data-i18n="navProtection">Bộ lọc &amp; Trình phát</button>
+        <button class="nav-item" data-section="whitelist" data-i18n="navWhitelist">Whitelist &amp; SponsorBlock</button>
+        <button class="nav-item" data-section="system" data-i18n="navSystem">Hệ thống &amp; Sao lưu</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="lang-toggle" class="lang-switch" type="button">Ngôn ngữ: VI</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="topbar">
+        <div>
+          <h2 data-i18n="dashHeroTitle">Trung tâm điều khiển YT AdShield</h2>
+          <p class="hero-desc" data-i18n="dashHeroDesc">Quản lý các lớp chặn quảng cáo tàng hình, thống kê 7 ngày, phân loại SponsorBlock và chẩn đoán hệ thống.</p>
+        </div>
+        <div class="master-box">
+          <span id="master-status-text" class="status-pill active" data-i18n="statusProtected">Đang bảo vệ toàn diện (Stealth)</span>
+          <label class="switch">
+            <input type="checkbox" id="toggle-enabled" />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </header>
+
+      <div id="dash-notice" class="notice hidden" role="status" aria-live="polite"></div>
+
+      <!-- SECTION 1: OVERVIEW -->
+      <section class="section active" id="sec-overview">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="statToday">Hôm nay</span>
+            <strong id="kpi-today" class="kpi-value">0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="statTotal">Tổng chặn</span>
+            <strong id="kpi-total" class="kpi-value">0</strong>
+          </div>
+          <div class="kpi-card highlight">
+            <span class="kpi-label" data-i18n="statSaved">Tiết kiệm</span>
+            <strong id="kpi-saved" class="kpi-value">0s</strong>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-header">
+              <h3 data-i18n="chartTitle">Hoạt động 7 ngày gần nhất</h3>
+              <span id="dash-chart-peak" class="muted">Peak: 0</span>
+            </div>
+            <div id="dash-chart" class="bar-chart"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h3 data-i18n="breakdownTitle">Phân bổ quảng cáo đã chặn</h3>
+            </div>
+            <div id="breakdown-list" class="breakdown-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: PROTECTION -->
+      <section class="section" id="sec-protection">
+        <div class="two-col">
+          <div class="panel">
+            <h3 data-i18n="sectionCore">Chặn quảng cáo lõi</h3>
+            <div class="setting-list">
+              <label class="setting-row">
+                <span data-i18n="optVideo">Chặn quảng cáo Video &amp; Player</span>
+                <span class="mini-switch"><input type="checkbox" id="opt-video" /><span class="mini-slider"></span></span>
+              </label>
+              <label class="setting-row">
+                <span data-i18n="optSkip">Tự động tua &amp; bấm Bỏ qua</span>
+                <span class="mini-switch"><input type="checkbox" id="opt-skip" /><span class="mini-slider"></span></span>
+              </label>
+              <label class="setting-row">
+                <span data-i18n="optUi">Ẩn Banner, Feed &amp; Shorts Ads</span>
+                <span class="mini-switch"><input type="checkbox" id="opt-ui" /><span class="mini-slider"></span></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3 data-i18n="sectionExtras">Trải nghiệm nâng cao</h3>
+            <div class="setting-list">
+              <label class="setting-row">
+                <span data-i18n="optSponsor">Bỏ qua đoạn tài trợ (SponsorBlock)</span>
+                <span class="mini-switch"><input type="checkbox" id="opt-sponsor" /><span class="mini-slider"></span></span>
+              </label>
+              <label class="setting-row">
+                <span data-i18n="optConfirm">Tự tiếp tục khi hỏi "Vẫn đang xem?"</span>
+                <span class="mini-switch"><input type="checkbox" id="opt-confirm" /><span class="mini-slider"></span></span>
+              </label>
+              <label class="setting-row">
+                <span data-i18n="optHideShorts">Ẩn mục YouTube Shorts trên trang chủ</span>
+                <span class="mini-switch"><input type="checkbox" id="opt-hide-shorts" /><span class="mini-slider"></span></span>
+              </label>
+              <label class="setting-row">
+                <span data-i18n="optHideEndCards">Ẩn thẻ đề xuất cuối video</span>
+                <span class="mini-switch"><input type="checkbox" id="opt-hide-endcards" /><span class="mini-slider"></span></span>
+              </label>
+              <div class="setting-row">
+                <label for="opt-quality" data-i18n="optAutoQuality">Chất lượng video tự động</label>
+                <select id="opt-quality" class="select-input">
+                  <option value="off" data-i18n="qualityOff">Mặc định (Tắt)</option>
+                  <option value="1080p">1080p Full HD</option>
+                  <option value="1440p">1440p 2K</option>
+                  <option value="2160p">2160p 4K</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: WHITELIST & SPONSORBLOCK -->
+      <section class="section" id="sec-whitelist">
+        <div class="panel">
+          <h3 data-i18n="sectionSponsorCats">Phân loại SponsorBlock tự bỏ qua</h3>
+          <div id="dash-sponsor-cats" class="pill-grid"></div>
+        </div>
+
+        <div class="panel">
+          <h3 data-i18n="sectionWhitelist">Danh sách kênh Whitelist</h3>
+          <form id="dash-whitelist-form" class="inline-form">
+            <input type="text" id="dash-whitelist-input" class="text-input" placeholder="Thêm kênh (vd: @TenKenh)..." />
+            <button type="submit" class="btn btn-primary" data-i18n="addBtn">Thêm</button>
+          </form>
+          <p id="dash-whitelist-empty" class="muted" data-i18n="whitelistEmpty">Chưa có kênh nào được bỏ qua.</p>
+          <ul id="dash-whitelist-list" class="whitelist-list"></ul>
+        </div>
+      </section>
+
+      <!-- SECTION 4: SYSTEM & DIAGNOSTICS -->
+      <section class="section" id="sec-system">
+        <div class="panel">
+          <h3 data-i18n="diagTitle">Chẩn đoán hệ thống thời gian thực</h3>
+          <div class="diag-grid">
+            <div class="diag-item">
+              <span class="muted" data-i18n="diagDnr">Tầng mạng DNR Stealth</span>
+              <strong id="diag-dnr">---</strong>
+            </div>
+            <div class="diag-item">
+              <span class="muted" data-i18n="diagCache">Cache SponsorBlock trong RAM</span>
+              <strong id="diag-cache">0</strong>
+            </div>
+            <div class="diag-item">
+              <span class="muted" data-i18n="diagVersion">Phiên bản lõi</span>
+              <strong id="diag-version">3.0.0</strong>
+            </div>
+            <div class="diag-item">
+              <span class="muted" data-i18n="diagActive">Trạng thái tổng</span>
+              <strong id="diag-status">---</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="action-bar">
+            <button id="dash-export" class="btn btn-secondary" type="button" data-i18n="exportBtn">Xuất JSON</button>
+            <button id="dash-import" class="btn btn-secondary" type="button" data-i18n="importBtn">Nhập JSON</button>
+            <button id="dash-defaults" class="btn btn-ghost" type="button" data-i18n="restoreDefaults">Khôi phục mặc định</button>
+            <button id="dash-reset" class="btn btn-danger-outline" type="button" data-i18n="resetBtn">Đặt lại</button>
+            <input type="file" id="dash-import-file" accept=".json,application/json" class="hidden" />
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="shared/i18n.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

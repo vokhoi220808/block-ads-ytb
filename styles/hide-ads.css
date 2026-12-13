@@ -30,6 +30,20 @@ html:not([data-yt-adblock-enabled="false"]) .yt-adshield-interruption-hidden {
   display: none !important;
 }
 
+/* Tùy chọn ẩn kệ YouTube Shorts khỏi trang chủ & thanh bên */
+html[data-yt-adblock-hide-shorts="true"] ytd-reel-shelf-renderer,
+html[data-yt-adblock-hide-shorts="true"] ytd-rich-shelf-renderer[is-shorts],
+html[data-yt-adblock-hide-shorts="true"] ytd-guide-entry-renderer:has(a[title="Shorts"]),
+html[data-yt-adblock-hide-shorts="true"] ytd-mini-guide-entry-renderer[aria-label="Shorts"] {
+  display: none !important;
+}
+
+/* Tùy chọn ẩn thẻ đề xuất cuối video */
+html[data-yt-adblock-hide-endcards="true"] .ytp-ce-element,
+html[data-yt-adblock-hide-endcards="true"] .ytp-endscreen-content {
+  display: none !important;
+}
+
 /* Thông báo nhanh gọn trong player khi bỏ qua quảng cáo / đoạn tài trợ */
 #yt-adshield-toast {
   position: absolute;
@@ -96,4 +110,16 @@ html:not([data-yt-adblock-enabled="false"]) .yt-adshield-interruption-hidden {
 
 .yt-adshield-marker.cat-interaction {
   background: #a855f7;
+}
+
+.yt-adshield-marker.cat-intro {
+  background: #06b6d4;
+}
+
+.yt-adshield-marker.cat-outro {
+  background: #3b82f6;
+}
+
+.yt-adshield-marker.cat-filler {
+  background: #ec4899;
 }

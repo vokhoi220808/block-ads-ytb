@@ -10,7 +10,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Manifest-V3-ef4444?style=for-the-badge" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-2.0.0-10b981?style=for-the-badge" alt="Version 2.0.0" />
+    <img src="https://img.shields.io/badge/Version-3.0.0%20Pro-10b981?style=for-the-badge" alt="Version 3.0.0 Pro" />
     <img src="https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-3b82f6?style=for-the-badge" alt="Chromium Browsers" />
   </p>
 </div>
@@ -57,9 +57,10 @@ flowchart LR
 | **Safe Player Watchdog** | Observes `#movie_player` directly (zero main-thread lag); prioritizes skip buttons, only seeks/fast-forwards once the MSE buffer is ready (`readyState >= 2`), and reliably restores original audio/speed after ads end. |
 | **UI, Shorts &amp; YT Music** | Hides feed/banner ads using a reversible CSS class (`.yt-adshield-hidden`, collapsing single ad cards with no grid gaps), auto-skips ad reels in YouTube Shorts, and hides promo banners on YouTube Music. |
 | **Anti-Adblock Bypass** | Removes `ytd-enforcement-message-view-model` dialogs and resumes playback if YouTube pauses the video. |
-| **SponsorBlock &amp; Undo Toast** | Skips `sponsor`, `selfpromo`, and `interaction` segments on both regular videos and YouTube Shorts, merges adjacent segments, renders progress bar markers, and includes a clickable **Undo** button on the player toast. |
-| **Auto-Confirm "Still Watching?"** | Automatically confirms *"Video paused. Continue watching?"* dialogs on YouTube and YouTube Music so playlists keep playing uninterrupted. |
-| **Channel Whitelist &amp; Backup** | Detects active channels across Videos, Channel pages, Shorts, and YouTube Music for one-click whitelisting; export/import settings via `yt-adshield-settings.json` with inline feedback and 2-step reset confirmation. |
+| **6-Category SponsorBlock &amp; Undo** | Independently toggle 6 categories (`Sponsor`, `Self-Promo`, `Interaction`, `Intro`, `Outro`, `Filler`) across Videos &amp; Shorts with color-coded progress bar markers and an inline **Undo** button. |
+| **Pro 3-Tab UI &amp; Full Dashboard** | 3-tab popup (*Overview*, *Protection*, *Channels &amp; Data*) with a **7-day activity chart**, instant **VI / EN** language toggle, and a full-page **Control Center (`options.html`)** with category breakdown &amp; live DNR/Cache diagnostics. |
+| **Power-User Player Controls** | Auto-confirms *"Still Watching?"* dialogs, optional **Auto HD** (`1080p` / `2K` / `4K`), **Hide YouTube Shorts shelves**, and **Hide video end-screen cards**. |
+| **Whitelist &amp; JSON Backup** | Auto-detects channels across Videos, Channel pages, Shorts, and YouTube Music plus manual `@handle` entry; export/import full config (`yt-adshield-settings.json`) and one-click restore defaults. |
 | **Stats &amp; Shortcut** | Race-free serialized stats queue across multiple tabs (blocked today, total blocked, estimated time saved); quick toggle via `Alt + Shift + A`. |
 
 ## Installation
@@ -92,9 +93,10 @@ flowchart LR
 block-ads-ytb/
 ├── manifest.json               # Manifest V3 extension configuration
 ├── background.js               # Service worker: DNR sync, serialized stats queue, SponsorBlock cache, shortcuts
-├── popup.html                  # Popup UI markup
-├── popup.css                   # Dark-mode popup styles
-├── popup.js                    # Popup state, 5 toggles, whitelist, JSON export/import, safe reset
+├── popup.html / popup.css / popup.js     # Pro 3-tab popup UI + 7-day sparkline chart
+├── options.html / options.css / options.js # Full-page SaaS Control Center, analytics & live diagnostics
+├── shared/
+│   └── i18n.js                           # Shared VI / EN localization & settings schema
 ├── content/
 │   ├── page-interceptor.js     # MAIN world: ytInitial*, raw_player_response, fetch, XHR, sendBeacon
 │   └── ad-blocker.js           # Isolated world: player watchdog, DOM/Shorts, SponsorBlock + Undo, idle-confirm
@@ -127,6 +129,7 @@ block-ads-ytb/
 
 ## Changelog
 
+- **v3.0.0 Pro**: Commercial-grade 3-tab popup redesign + full-page **Control Center (`options.html`)**, **7-day analytics chart** &amp; category breakdown, instant **VI / EN** i18n switcher, live engine diagnostics, **6 customizable SponsorBlock categories**, **Auto HD** (`1080p`/`2K`/`4K`), **Hide Shorts shelves**, **Hide End-Screen cards**, and manual `@handle` whitelisting.
 - **v2.0.0**: Mitigated artificial slow video loading and the *"Experiencing interruptions?"* (`#check_ad_blockers`) popup using local `200 OK` DNR stealth redirects (`stubs/ad_status.js`, `noop.js`, `empty.json`), proactive `window.google_ad_status = 1`, native `Function.prototype.toString` masking, interruption snackbar suppression, and single-pass combined DOM querying.
 - **v1.9.0**: Blocked ads and Action Interstitial end-cards at the source on `/youtubei/v1/watch` (`multipart/mixed` streams) via an $O(1)$ uBlock-style `json-prune` on `JSON.parse` + `Response.prototype.json`, deleting `adPlacements`, `playerAds`, and `adSlots` (instead of leaving truthy `[]`) so `event.isTrusted`-gated interstitials never load.
 - **v1.8.0**: Fixed `XMLHttpRequest` interceptor ordering (now cleans responses *before* YouTube's `onreadystatechange`/`addEventListener` runs on SPA navigation), added XSSI `)]}'` and `pbj=1` array handling, and added instant detection & auto-click for Ad Action Interstitial end-cards (*"Bỏ qua"* / *"Skip"*) via `querySelectorAll`, text fallback, and direct `.ytp-ad-module` observation.

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "YT AdShield - Chặn Quảng Cáo YouTube",
-  "version": "2.0.0",
-  "description": "Chặn quảng cáo video, banner, Shorts, chống làm chậm video / cảnh báo AdBlock và tự động bỏ qua đoạn tài trợ trên YouTube.",
+  "name": "YT AdShield Pro - Chặn Quảng Cáo YouTube",
+  "version": "3.0.0",
+  "description": "Chặn quảng cáo YouTube & YT Music tàng hình, bảng điều khiển phân tích 7 ngày, SponsorBlock 6 nhóm, Auto HD và ẩn Shorts.",
   "permissions": [
     "storage",
     "declarativeNetRequest",
@@ -28,6 +28,7 @@
   "background": {
     "service_worker": "background.js"
   },
+  "options_page": "options.html",
   "action": {
     "default_popup": "popup.html",
     "default_title": "YT AdShield",

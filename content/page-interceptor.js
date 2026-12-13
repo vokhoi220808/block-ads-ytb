@@ -472,4 +472,38 @@
     };
     navigator.sendBeacon = maskAsNative(wrappedBeacon, origSendBeacon);
   }
+  // 6. Auto-HD quality bridge triggered safely on /watch transitions
+  const QUALITY_ORDER = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium'];
+  const QUALITY_MAP = {
+    '2160p': 'hd2160',
+    '1440p': 'hd1440',
+    '1080p': 'hd1080'
+  };
+
+  window.addEventListener('yt-adshield-set-quality', (event) => {
+    const requested = QUALITY_MAP[event?.detail?.quality];
+    if (!requested) return;
+    try {
+      const player = document.getElementById('movie_player');
+      if (!player || player.classList.contains('ad-showing')) return;
+      if (typeof player.getAvailableQualityLevels !== 'function') return;
+      const available = player.getAvailableQualityLevels();
+      if (!Array.isArray(available) || available.length === 0) return;
+
+      const reqIdx = QUALITY_ORDER.indexOf(requested);
+      const chosen =
+        available.find((q) => QUALITY_ORDER.indexOf(q) >= reqIdx && QUALITY_ORDER.indexOf(q) !== -1) ||
+        available[0];
+
+      if (chosen) {
+        if (typeof player.setPlaybackQualityRange === 'function') {
+          player.setPlaybackQualityRange(chosen, chosen);
+        } else if (typeof player.setPlaybackQuality === 'function') {
+          player.setPlaybackQuality(chosen);
+        }
+      }
+    } catch {
+      // Ignore player state errors
+    }
+  });
 })();

@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YT AdShield</title>
+  <title>YT AdShield Pro</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <div class="container">
+  <div class="app">
     <header class="header">
       <div class="brand">
         <div class="logo">
@@ -24,98 +24,161 @@
           </svg>
         </div>
         <div>
-          <h1>YT AdShield</h1>
-          <p class="subtitle">v2.0 • YouTube &amp; YT Music</p>
+          <div class="title-row">
+            <h1>YT AdShield</h1>
+            <span class="pro-badge">PRO</span>
+          </div>
+          <p class="subtitle" data-i18n="subtitle">v3.0 Pro • YouTube &amp; YT Music</p>
         </div>
       </div>
 
-      <label class="switch" aria-label="Bật hoặc tắt chặn quảng cáo">
-        <input type="checkbox" id="toggle-enabled" />
-        <span class="slider"></span>
-      </label>
+      <div class="header-controls">
+        <button id="lang-toggle" class="lang-btn" type="button" title="Switch language">VI</button>
+        <label class="switch" aria-label="Bật hoặc tắt chặn quảng cáo">
+          <input type="checkbox" id="toggle-enabled" />
+          <span class="slider"></span>
+        </label>
+      </div>
     </header>
 
-    <div id="status-banner" class="status-banner active">
-      <span class="dot"></span>
-      <span id="status-text">Đang bảo vệ trên YouTube</span>
-    </div>
-
-    <section class="stats-grid">
-      <div class="stat-card">
-        <span class="stat-label">Hôm nay</span>
-        <strong id="blocked-today" class="stat-value">0</strong>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">Tổng chặn</span>
-        <strong id="blocked-total" class="stat-value">0</strong>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">Tiết kiệm</span>
-        <strong id="time-saved" class="stat-value">0s</strong>
-      </div>
-    </section>
-
-    <section id="channel-box" class="panel hidden">
-      <div class="channel-row">
-        <div class="channel-meta">
-          <span class="panel-label">Kênh đang xem</span>
-          <strong id="channel-name" class="channel-name">---</strong>
-        </div>
-        <button id="toggle-whitelist" class="btn btn-sm" type="button">
-          Bỏ qua kênh
-        </button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-title">Tùy chọn chặn</div>
-      <label class="option-row">
-        <span>Chặn quảng cáo Video &amp; Player</span>
-        <input type="checkbox" id="opt-video" />
-      </label>
-      <label class="option-row">
-        <span>Tự động tua &amp; bấm Bỏ qua</span>
-        <input type="checkbox" id="opt-skip" />
-      </label>
-      <label class="option-row">
-        <span>Ẩn Banner, Feed &amp; Shorts Ads</span>
-        <input type="checkbox" id="opt-ui" />
-      </label>
-      <label class="option-row">
-        <span>Bỏ qua đoạn tài trợ (SponsorBlock)</span>
-        <input type="checkbox" id="opt-sponsor" />
-      </label>
-      <label class="option-row">
-        <span>Tự tiếp tục khi hỏi "Vẫn đang xem?"</span>
-        <input type="checkbox" id="opt-confirm" />
-      </label>
-    </section>
-
-    <section id="whitelist-panel" class="panel hidden">
-      <div class="panel-title">Kênh đang cho phép quảng cáo</div>
-      <ul id="whitelist-list" class="whitelist-list"></ul>
-    </section>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true" data-i18n="tabOverview">Tổng quan</button>
+      <button class="tab-btn" data-tab="protection" role="tab" aria-selected="false" data-i18n="tabProtection">Bảo vệ</button>
+      <button class="tab-btn" data-tab="channels" role="tab" aria-selected="false" data-i18n="tabChannels">Kênh &amp; Dữ liệu</button>
+    </nav>
 
     <div id="popup-notice" class="notice hidden" role="status" aria-live="polite"></div>
 
-    <footer class="actions">
-      <button id="reload-yt" class="btn btn-secondary" type="button">
-        Tải lại
-      </button>
-      <button id="export-cfg" class="btn btn-ghost" type="button" title="Xuất cài đặt &amp; whitelist">
-        Xuất
-      </button>
-      <button id="import-cfg" class="btn btn-ghost" type="button" title="Nhập cài đặt &amp; whitelist">
-        Nhập
-      </button>
-      <button id="reset-stats" class="btn btn-ghost" type="button">
-        Đặt lại
-      </button>
-      <input type="file" id="import-file" accept=".json,application/json" class="hidden" />
+    <!-- TAB 1: OVERVIEW -->
+    <main class="tab-panel active" id="panel-overview">
+      <div id="status-banner" class="status-banner active">
+        <span class="dot"></span>
+        <span id="status-text" data-i18n="statusProtected">Đang bảo vệ toàn diện (Stealth)</span>
+      </div>
+
+      <section class="stats-grid">
+        <div class="stat-card">
+          <span class="stat-label" data-i18n="statToday">Hôm nay</span>
+          <strong id="blocked-today" class="stat-value">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label" data-i18n="statTotal">Tổng chặn</span>
+          <strong id="blocked-total" class="stat-value">0</strong>
+        </div>
+        <div class="stat-card accent">
+          <span class="stat-label" data-i18n="statSaved">Tiết kiệm</span>
+          <strong id="time-saved" class="stat-value">0s</strong>
+        </div>
+      </section>
+
+      <section class="card chart-card">
+        <div class="card-header">
+          <span class="card-title" data-i18n="chartTitle">Hoạt động 7 ngày gần nhất</span>
+          <span id="chart-peak" class="chart-meta">0</span>
+        </div>
+        <div id="sparkline-chart" class="sparkline-chart"></div>
+      </section>
+
+      <section id="channel-box" class="card hidden">
+        <div class="channel-row">
+          <div class="channel-meta">
+            <span class="card-title" data-i18n="channelWatching">Kênh đang xem</span>
+            <strong id="channel-name" class="channel-name">---</strong>
+          </div>
+          <button id="toggle-whitelist" class="btn btn-sm" type="button" data-i18n="whitelistAdd">Bỏ qua kênh</button>
+        </div>
+      </section>
+
+      <div class="quick-actions">
+        <button id="reload-yt" class="btn btn-secondary" type="button" data-i18n="reloadYt">Tải lại YouTube</button>
+        <button id="open-options" class="btn btn-primary" type="button" data-i18n="openDashboard">Mở bảng điều khiển</button>
+      </div>
+    </main>
+
+    <!-- TAB 2: PROTECTION -->
+    <main class="tab-panel" id="panel-protection">
+      <section class="card">
+        <div class="card-title" data-i18n="sectionCore">Chặn quảng cáo lõi</div>
+        <div class="toggle-list">
+          <label class="toggle-row">
+            <span data-i18n="optVideo">Chặn quảng cáo Video &amp; Player</span>
+            <span class="mini-switch"><input type="checkbox" id="opt-video" /><span class="mini-slider"></span></span>
+          </label>
+          <label class="toggle-row">
+            <span data-i18n="optSkip">Tự động tua &amp; bấm Bỏ qua</span>
+            <span class="mini-switch"><input type="checkbox" id="opt-skip" /><span class="mini-slider"></span></span>
+          </label>
+          <label class="toggle-row">
+            <span data-i18n="optUi">Ẩn Banner, Feed &amp; Shorts Ads</span>
+            <span class="mini-switch"><input type="checkbox" id="opt-ui" /><span class="mini-slider"></span></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title" data-i18n="sectionExtras">Trải nghiệm nâng cao</div>
+        <div class="toggle-list">
+          <label class="toggle-row">
+            <span data-i18n="optSponsor">Bỏ qua đoạn tài trợ (SponsorBlock)</span>
+            <span class="mini-switch"><input type="checkbox" id="opt-sponsor" /><span class="mini-slider"></span></span>
+          </label>
+          <label class="toggle-row">
+            <span data-i18n="optConfirm">Tự tiếp tục khi hỏi "Vẫn đang xem?"</span>
+            <span class="mini-switch"><input type="checkbox" id="opt-confirm" /><span class="mini-slider"></span></span>
+          </label>
+          <label class="toggle-row">
+            <span data-i18n="optHideShorts">Ẩn mục YouTube Shorts trên trang chủ</span>
+            <span class="mini-switch"><input type="checkbox" id="opt-hide-shorts" /><span class="mini-slider"></span></span>
+          </label>
+          <label class="toggle-row">
+            <span data-i18n="optHideEndCards">Ẩn thẻ đề xuất cuối video</span>
+            <span class="mini-switch"><input type="checkbox" id="opt-hide-endcards" /><span class="mini-slider"></span></span>
+          </label>
+          <div class="select-row">
+            <label for="opt-quality" data-i18n="optAutoQuality">Chất lượng video tự động</label>
+            <select id="opt-quality" class="select-input">
+              <option value="off" data-i18n="qualityOff">Mặc định (Tắt)</option>
+              <option value="1080p">1080p Full HD</option>
+              <option value="1440p">1440p 2K</option>
+              <option value="2160p">2160p 4K</option>
+            </select>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 3: CHANNELS & DATA -->
+    <main class="tab-panel" id="panel-channels">
+      <section class="card">
+        <div class="card-title" data-i18n="sectionSponsorCats">Phân loại SponsorBlock tự bỏ qua</div>
+        <div id="sponsor-cat-pills" class="pill-grid"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-title" data-i18n="sectionWhitelist">Danh sách kênh Whitelist</div>
+        <form id="whitelist-form" class="inline-form">
+          <input type="text" id="whitelist-input" class="text-input" placeholder="Thêm kênh (vd: @TenKenh)..." />
+          <button type="submit" class="btn btn-sm btn-primary" data-i18n="addBtn">Thêm</button>
+        </form>
+        <p id="whitelist-empty" class="empty-hint" data-i18n="whitelistEmpty">Chưa có kênh nào được bỏ qua.</p>
+        <ul id="whitelist-list" class="whitelist-list"></ul>
+      </section>
+
+      <div class="data-actions">
+        <button id="export-cfg" class="btn btn-ghost" type="button" data-i18n="exportBtn">Xuất JSON</button>
+        <button id="import-cfg" class="btn btn-ghost" type="button" data-i18n="importBtn">Nhập JSON</button>
+        <button id="reset-stats" class="btn btn-ghost" type="button" data-i18n="resetBtn">Đặt lại</button>
+        <input type="file" id="import-file" accept=".json,application/json" class="hidden" />
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span data-i18n="shortcutHint">Phím tắt bật/tắt nhanh:</span>
+      <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>A</kbd>
     </footer>
-    <p class="shortcut-hint">Phím tắt bật/tắt nhanh: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>A</kbd></p>
   </div>
 
+  <script src="shared/i18n.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

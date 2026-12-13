@@ -9,11 +9,16 @@
 
   let settings = {
     enabled: true,
+    lang: 'vi',
     blockVideoAds: true,
     blockUiAds: true,
     autoSkipAds: true,
     skipSponsors: true,
+    sponsorCategories: ['sponsor', 'selfpromo', 'interaction'],
     autoConfirmWatching: true,
+    hideShortsShelf: false,
+    hideEndCards: false,
+    autoQuality: 'off',
     whitelistedChannels: []
   };
 
@@ -25,6 +30,7 @@
 
   let pendingCount = 0;
   let pendingSavedSeconds = 0;
+  let pendingCategories = { video: 0, ui: 0, sponsor: 0, shorts: 0 };
   let flushTimer = null;
   let domCleanupTimer = null;
   let lastShortsSkipAt = 0;
@@ -34,6 +40,7 @@
   let sponsorSegments = [];
   let skippedSegmentKeys = new Set();
   let toastTimer = null;
+  let qualityAppliedVideoId = null;
 
   let observedPlayerEl = null;
   let playerObserver = null;
@@ -88,10 +95,38 @@
   const IDLE_PAUSE_TEXT_RE =
     /(continue watching|still watching|video paused|vẫn đang xem|tiếp tục xem|video đã tạm dừng)/i;
 
-  const CATEGORY_LABELS = {
-    sponsor: 'Đã bỏ qua đoạn tài trợ',
-    selfpromo: 'Đã bỏ qua đoạn tự quảng bá',
-    interaction: 'Đã bỏ qua nhắc nhở tương tác'
+  const TOAST_STRINGS = {
+    vi: {
+      adSkipped: 'Đã bỏ qua quảng cáo',
+      resumed: 'Đã tự động tiếp tục phát',
+      enabled: 'Đã bật bảo vệ',
+      disabled: 'Đã tạm dừng bảo vệ',
+      undo: 'Hoàn tác',
+      sponsor: 'Đã bỏ qua đoạn tài trợ',
+      selfpromo: 'Đã bỏ qua đoạn tự quảng bá',
+      interaction: 'Đã bỏ qua nhắc nhở tương tác',
+      intro: 'Đã bỏ qua đoạn mở đầu',
+      outro: 'Đã bỏ qua đoạn kết thúc',
+      filler: 'Đã bỏ qua đoạn ngoài lề'
+    },
+    en: {
+      adSkipped: 'Ad skipped',
+      resumed: 'Playback auto-resumed',
+      enabled: 'Protection enabled',
+      disabled: 'Protection paused',
+      undo: 'Undo',
+      sponsor: 'Skipped sponsor segment',
+      selfpromo: 'Skipped self-promo',
+      interaction: 'Skipped interaction reminder',
+      intro: 'Skipped intro',
+      outro: 'Skipped outro',
+      filler: 'Skipped filler'
+    }
+  };
+
+  const msg = (key) => {
+    const dict = TOAST_STRINGS[settings.lang] || TOAST_STRINGS.vi;
+    return dict[key] || TOAST_STRINGS.vi[key] || key;
   };
 
   const getChannelInfo = () => {
@@ -135,23 +170,21 @@
     return settings.enabled && !isCurrentChannelWhitelisted();
   };
 
+  const setAttrIfChanged = (el, name, value) => {
+    if (el.getAttribute(name) !== value) {
+      el.setAttribute(name, value);
+    }
+  };
+
   const syncDomAttributes = () => {
     const root = document.documentElement;
     if (!root) return;
     const active = isEffectivelyEnabled();
-    const nextEnabled = active ? 'true' : 'false';
-    const nextVideo = active && settings.blockVideoAds ? 'true' : 'false';
-    const nextUi = active && settings.blockUiAds ? 'true' : 'false';
-
-    if (root.getAttribute('data-yt-adblock-enabled') !== nextEnabled) {
-      root.setAttribute('data-yt-adblock-enabled', nextEnabled);
-    }
-    if (root.getAttribute('data-yt-adblock-video') !== nextVideo) {
-      root.setAttribute('data-yt-adblock-video', nextVideo);
-    }
-    if (root.getAttribute('data-yt-adblock-ui') !== nextUi) {
-      root.setAttribute('data-yt-adblock-ui', nextUi);
-    }
+    setAttrIfChanged(root, 'data-yt-adblock-enabled', active ? 'true' : 'false');
+    setAttrIfChanged(root, 'data-yt-adblock-video', active && settings.blockVideoAds ? 'true' : 'false');
+    setAttrIfChanged(root, 'data-yt-adblock-ui', active && settings.blockUiAds ? 'true' : 'false');
+    setAttrIfChanged(root, 'data-yt-adblock-hide-shorts', active && settings.hideShortsShelf ? 'true' : 'false');
+    setAttrIfChanged(root, 'data-yt-adblock-hide-endcards', active && settings.hideEndCards ? 'true' : 'false');
   };
 
   const showToast = (message, onUndo = null) => {
@@ -176,7 +209,7 @@
       const undoBtn = document.createElement('button');
       undoBtn.type = 'button';
       undoBtn.className = 'yt-adshield-undo-btn';
-      undoBtn.textContent = 'Hoàn tác';
+      undoBtn.textContent = msg('undo');
       undoBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         onUndo();
@@ -193,24 +226,31 @@
     }, onUndo ? 4200 : 2400);
   };
 
-  const reportBlocked = (count = 1, savedSeconds = 0) => {
+  const reportBlocked = (count = 1, savedSeconds = 0, category = 'video') => {
     if (!isEffectivelyEnabled() || (count <= 0 && savedSeconds <= 0)) return;
-    pendingCount += Math.max(0, count);
+    const safeCount = Math.max(0, count);
+    pendingCount += safeCount;
     pendingSavedSeconds += Math.max(0, Math.round(savedSeconds));
+    if (category in pendingCategories) {
+      pendingCategories[category] += safeCount;
+    }
     if (flushTimer) return;
 
     flushTimer = setTimeout(() => {
       const toSendCount = pendingCount;
       const toSendSaved = pendingSavedSeconds;
+      const toSendCats = { ...pendingCategories };
       pendingCount = 0;
       pendingSavedSeconds = 0;
+      pendingCategories = { video: 0, ui: 0, sponsor: 0, shorts: 0 };
       flushTimer = null;
       if (toSendCount > 0 || toSendSaved > 0) {
         chrome.runtime
           .sendMessage({
             type: 'AD_BLOCKED',
             count: toSendCount,
-            savedSeconds: toSendSaved
+            savedSeconds: toSendSaved,
+            categories: toSendCats
           })
           .catch(() => {});
       }
@@ -241,6 +281,21 @@
     }
     const shortsMatch = location.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]{6,20})/);
     return shortsMatch ? shortsMatch[1] : null;
+  };
+
+  const applyPreferredQuality = () => {
+    if (!isTopFrame || !isEffectivelyEnabled() || settings.autoQuality === 'off') return;
+    if (location.pathname !== '/watch') return;
+    const vid = getVideoId();
+    if (!vid || vid === qualityAppliedVideoId) return;
+
+    const player = document.getElementById('movie_player');
+    if (!player || player.classList.contains('ad-showing')) return;
+
+    qualityAppliedVideoId = vid;
+    window.dispatchEvent(
+      new CustomEvent('yt-adshield-set-quality', { detail: { quality: settings.autoQuality } })
+    );
   };
 
   const clearProgressMarkers = () => {
@@ -298,7 +353,8 @@
     try {
       const res = await chrome.runtime.sendMessage({
         type: 'FETCH_SPONSOR_SEGMENTS',
-        videoId
+        videoId,
+        categories: settings.sponsorCategories
       });
       if (currentVideoId === videoId && Array.isArray(res?.segments)) {
         sponsorSegments = mergeSegments(res.segments);
@@ -342,8 +398,8 @@
       if (now >= start && now < end - 0.5 && !skippedSegmentKeys.has(key)) {
         skippedSegmentKeys.add(key);
         video.currentTime = end;
-        reportBlocked(1, Math.max(1, end - start));
-        showToast(CATEGORY_LABELS[category] || 'Đã bỏ qua đoạn tài trợ', () => {
+        reportBlocked(1, Math.max(1, end - start), 'sponsor');
+        showToast(msg(category || 'sponsor'), () => {
           video.currentTime = start;
           video.play().catch(() => {});
         });
@@ -418,7 +474,6 @@
       scope.querySelectorAll(selector).forEach((el) => candidates.add(el));
     }
 
-    // Fallback: match any visible "Bỏ qua" / "Skip" button inside ad overlays & interstitials
     scope
       .querySelectorAll(
         '.ytp-ad-module button, .ytp-ad-module [role="button"], .ytp-ad-action-interstitial button, .ytp-ad-action-interstitial [role="button"], .ytp-ad-player-overlay-layout button'
@@ -491,9 +546,9 @@
           video && Number.isFinite(video.duration) && video.duration > 0 && video.duration <= 180
             ? video.duration
             : 15;
-        reportBlocked(1, estimatedAdSec);
+        reportBlocked(1, estimatedAdSec, 'video');
         if (!interstitialActive) {
-          showToast('Đã bỏ qua quảng cáo');
+          showToast(msg('adSkipped'));
         }
       }
 
@@ -550,7 +605,7 @@
       const now = Date.now();
       if (now - lastShortsSkipAt > 700) {
         lastShortsSkipAt = now;
-        reportBlocked(1, 10);
+        reportBlocked(1, 10, 'shorts');
         const nextBtn = document.querySelector('#navigation-button-down button');
         if (nextBtn) {
           nextBtn.click();
@@ -566,16 +621,14 @@
     const now = Date.now();
     if (now - lastIdleConfirmAt < 1500) return;
 
-    // YouTube Music "Are you still watching?" renderer
     const ytMusicConfirm = document.querySelector('ytmusic-you-there-renderer button');
     if (ytMusicConfirm && ytMusicConfirm.offsetParent !== null) {
       lastIdleConfirmAt = now;
       ytMusicConfirm.click();
-      showToast('Đã tự động tiếp tục phát');
+      showToast(msg('resumed'));
       return;
     }
 
-    // YouTube Desktop "Video paused. Continue watching?" dialog
     const confirmDialog = document.querySelector('ytd-popup-container yt-confirm-dialog-renderer');
     if (confirmDialog && confirmDialog.offsetParent !== null) {
       const text = confirmDialog.textContent || '';
@@ -584,7 +637,7 @@
         if (confirmBtn) {
           lastIdleConfirmAt = now;
           confirmBtn.click();
-          showToast('Đã tự động tiếp tục phát');
+          showToast(msg('resumed'));
         }
       }
     }
@@ -626,7 +679,7 @@
       if (video && video.paused) {
         video.play().catch(() => {});
       }
-      reportBlocked(1, 0);
+      reportBlocked(1, 0, 'ui');
     }
   };
 
@@ -647,7 +700,7 @@
           }
         }
 
-        reportBlocked(1, 0);
+        reportBlocked(1, 0, 'ui');
       }
     }
   };
@@ -703,6 +756,7 @@
     dismissInterruptionToast();
     dismissAntiAdblockDialog();
     removeDomAds();
+    applyPreferredQuality();
   };
 
   const scheduleDomCleanup = () => {
@@ -715,7 +769,7 @@
 
   window.addEventListener('yt-adshield-blocked', (event) => {
     const count = event?.detail?.count || 1;
-    reportBlocked(count, 5);
+    reportBlocked(count, 5, 'video');
   });
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -726,52 +780,59 @@
       return false;
     }
     if (message?.type === 'ADSHIELD_TOGGLED') {
-      showToast(message.enabled ? 'Đã bật chặn quảng cáo' : 'Đã tạm dừng chặn quảng cáo');
+      showToast(message.enabled ? msg('enabled') : msg('disabled'));
       return false;
     }
   });
 
-  chrome.storage.local.get(
-    {
-      enabled: true,
-      blockVideoAds: true,
-      blockUiAds: true,
-      autoSkipAds: true,
-      skipSponsors: true,
-      autoConfirmWatching: true,
-      whitelistedChannels: []
-    },
-    (result) => {
-      settings = { ...settings, ...result };
-      syncDomAttributes();
-      loadSponsorSegments(true);
-    }
-  );
+  const STORAGE_KEYS = {
+    enabled: true,
+    lang: 'vi',
+    blockVideoAds: true,
+    blockUiAds: true,
+    autoSkipAds: true,
+    skipSponsors: true,
+    sponsorCategories: ['sponsor', 'selfpromo', 'interaction'],
+    autoConfirmWatching: true,
+    hideShortsShelf: false,
+    hideEndCards: false,
+    autoQuality: 'off',
+    whitelistedChannels: []
+  };
+
+  chrome.storage.local.get(STORAGE_KEYS, (result) => {
+    settings = { ...settings, ...result };
+    syncDomAttributes();
+    loadSponsorSegments(true);
+    applyPreferredQuality();
+  });
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'local') return;
-    for (const key of [
-      'enabled',
-      'blockVideoAds',
-      'blockUiAds',
-      'autoSkipAds',
-      'skipSponsors',
-      'autoConfirmWatching',
-      'whitelistedChannels'
-    ]) {
+    for (const key of Object.keys(STORAGE_KEYS)) {
       if (changes[key]) {
         settings[key] = changes[key].newValue;
       }
     }
     syncDomAttributes();
-    if (changes.skipSponsors || changes.enabled || changes.whitelistedChannels) {
+    if (
+      changes.skipSponsors ||
+      changes.sponsorCategories ||
+      changes.enabled ||
+      changes.whitelistedChannels
+    ) {
       loadSponsorSegments(true);
+    }
+    if (changes.autoQuality) {
+      qualityAppliedVideoId = null;
+      applyPreferredQuality();
     }
     runDomCleanup();
   });
 
   window.addEventListener('yt-navigate-finish', () => {
     restoreVideoState();
+    qualityAppliedVideoId = null;
     syncDomAttributes();
     attachPlayerObserver();
     loadSponsorSegments(true);

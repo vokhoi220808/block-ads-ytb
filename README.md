@@ -10,7 +10,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Manifest-V3-ef4444?style=for-the-badge" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-2.0.0-10b981?style=for-the-badge" alt="Version 2.0.0" />
+    <img src="https://img.shields.io/badge/Version-3.0.0%20Pro-10b981?style=for-the-badge" alt="Version 3.0.0 Pro" />
     <img src="https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-3b82f6?style=for-the-badge" alt="Chromium Browsers" />
   </p>
 </div>
@@ -57,9 +57,10 @@ flowchart LR
 | **Watchdog trình phát an toàn** | Quan sát riêng `#movie_player` (không làm lag DOM); ưu tiên bấm nút Skip, chỉ tua/tăng tốc khi buffer MSE đã sẵn sàng (`readyState >= 2`), và luôn khôi phục nguyên trạng âm lượng/tốc độ gốc khi hết quảng cáo. |
 | **Dọn giao diện, Shorts &amp; YT Music** | Ẩn banner, quảng cáo bảng tin bằng CSS class đảo ngược được (`.yt-adshield-hidden`, kèm thẻ cha tránh tạo ô trống), tự lướt qua reel quảng cáo trên YouTube Shorts và ẩn banner quảng bá trên YouTube Music. |
 | **Vượt cảnh báo AdBlock** | Tự động gỡ hộp thoại `ytd-enforcement-message-view-model` và phát tiếp video nếu bị tạm dừng. |
-| **SponsorBlock &amp; Hoàn tác** | Tự động bỏ qua đoạn `sponsor`, `selfpromo`, `interaction` trên cả video thường lẫn YouTube Shorts; gộp đoạn liền kề, đánh dấu màu trực quan trên thanh tiến trình và có nút **Hoàn tác** ngay trên thông báo player. |
-| **Tự động giữ phát liên tục** | Tự động xác nhận hộp thoại *"Video đã tạm dừng. Tiếp tục xem?"* trên YouTube và YouTube Music để nghe nhạc / xem playlist liên tục. |
-| **Whitelist &amp; Sao lưu JSON** | Nhận diện kênh trên Video, Trang kênh, YouTube Shorts và YouTube Music để bỏ qua chỉ với 1 bấm; hỗ trợ **Xuất / Nhập** cấu hình (`yt-adshield-settings.json`) kèm thông báo trạng thái và xác nhận 2 bước khi Đặt lại thống kê. |
+| **SponsorBlock 6 nhóm &amp; Hoàn tác** | Cho phép bật/tắt độc lập 6 phân loại (`Tài trợ`, `Tự quảng bá`, `Nhắc tương tác`, `Mở đầu`, `Kết thúc`, `Ngoài lề`) trên cả Video &amp; Shorts, đánh dấu màu tương ứng trên thanh tiến trình và có nút **Hoàn tác** ngay trên player. |
+| **Giao diện Pro 3 tab &amp; Dashboard toàn trang** | Popup 3 tab (*Tổng quan*, *Bảo vệ*, *Kênh &amp; Dữ liệu*) kèm biểu đồ hoạt động **7 ngày**, công tắc chuyển ngôn ngữ **VI / EN**, và trang **Bảng điều khiển (`options.html`)** có phân bổ chi tiết &amp; chẩn đoán DNR/Cache thời gian thực. |
+| **Tiện ích nâng cao cho người xem** | Tự xác nhận hộp thoại *"Vẫn đang xem?"*, tùy chọn **Auto HD** (`1080p` / `2K` / `4K`), **Ẩn kệ YouTube Shorts** khỏi trang chủ/sidebar và **Ẩn thẻ đề xuất cuối video**. |
+| **Whitelist &amp; Sao lưu JSON** | Nhận diện kênh trên Video, Trang kênh, YouTube Shorts và YouTube Music hoặc thêm thủ công `@handle`; hỗ trợ **Xuất / Nhập** toàn bộ cấu hình (`yt-adshield-settings.json`) và khôi phục mặc định. |
 | **Thống kê &amp; Phím tắt** | Ghi nhận đồng bộ qua hàng đợi chống ghi đè giữa nhiều tab (lượt chặn hôm nay, tổng lượt chặn, thời gian ước tính tiết kiệm); bật/tắt nhanh bằng `Alt + Shift + A`. |
 
 ## Cài đặt
@@ -97,9 +98,10 @@ flowchart LR
 block-ads-ytb/
 ├── manifest.json               # Cấu hình tiện ích chuẩn Manifest V3
 ├── background.js               # Service worker: đồng bộ DNR, hàng đợi thống kê, cache SponsorBlock, phím tắt
-├── popup.html                  # Giao diện popup chính
-├── popup.css                   # Giao diện dark-mode cho popup
-├── popup.js                    # Logic popup: 5 tùy chọn, whitelist, xuất/nhập JSON, xác nhận đặt lại
+├── popup.html / popup.css / popup.js     # Giao diện popup Pro 3 tab + biểu đồ 7 ngày
+├── options.html / options.css / options.js # Bảng điều khiển toàn trang, phân tích & chẩn đoán hệ thống
+├── shared/
+│   └── i18n.js                           # Hệ thống song ngữ VI / EN và schema cài đặt dùng chung
 ├── content/
 │   ├── page-interceptor.js     # MAIN world: lọc ytInitial*, raw_player_response, fetch, XHR, sendBeacon
 │   └── ad-blocker.js           # Isolated world: player watchdog, DOM/Shorts, SponsorBlock + Undo, idle-confirm
@@ -132,6 +134,7 @@ block-ads-ytb/
 
 ## Lịch sử phiên bản
 
+- **v3.0.0 Pro**: Lột xác giao diện thương mại 3 tab + trang **Bảng điều khiển toàn trang (`options.html`)**, biểu đồ hoạt động **7 ngày** &amp; phân bổ theo loại quảng cáo, chuyển đổi ngôn ngữ **VI / EN** tức thì, chẩn đoán hệ thống thời gian thực, tùy chọn **6 nhóm SponsorBlock**, **Auto HD** (`1080p`/`2K`/`4K`), **Ẩn mục YouTube Shorts**, **Ẩn thẻ đề xuất cuối video** và thêm kênh Whitelist thủ công.
 - **v2.0.0**: Khắc phục tình trạng load video chậm và popup *"Bạn đang gặp sự cố gián đoạn?"* (`#check_ad_blockers`) bằng cơ chế **DNR Stealth Redirect** (`stubs/ad_status.js`, `noop.js`, `empty.json` trả về `200 OK` thay vì lỗi mạng), đặt `window.google_ad_status = 1`, ngụy trang `Function.prototype.toString` thành `[native code]`, ẩn sạch thanh thông báo gián đoạn và gộp quét DOM thành 1 truy vấn duy nhất.
 - **v1.9.0**: Chặn tận gốc quảng cáo & màn hình End-Card (Action Interstitial) ngay trên endpoint `/youtubei/v1/watch` (`multipart/mixed`) bằng cơ chế `json-prune` siêu nhẹ ($O(1)$) trên `JSON.parse` + `Response.prototype.json` (xóa hẳn khóa `adPlacements`, `playerAds`, `adSlots` thay vì để mảng rỗng `[]` vốn mang giá trị truthy), tránh hoàn toàn màn hình End-Card kiểm tra `event.isTrusted`.
 - **v1.8.0**: Sửa thứ tự chặn `XMLHttpRequest` (chạy trước callback của YouTube khi chuyển video SPA), hỗ trợ JSON tiền tố XSSI `)]}'` và mảng `pbj=1`; bổ sung phát hiện và bấm tự động màn hình thẻ kết thúc quảng cáo (**Action Interstitial** / nút **"Bỏ qua >|"**) bằng `querySelectorAll` + nhận diện chữ và quan sát trực tiếp `.ytp-ad-module`.

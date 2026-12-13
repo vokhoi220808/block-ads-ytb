@@ -21,7 +21,8 @@
     'bkaEnforcementMessageViewModel'
   ]);
 
-  const PLAYER_API_RE = /\/youtubei\/v1\/player(?:\/ad_break)?(?:\?|$)/;
+  const PLAYER_API_RE =
+    /(\/youtubei\/v1\/(player(?:\/ad_break)?|reel\/reel_item_watch)(?:\?|$)|\/watch\?.*pbj=1)/;
   const UI_API_RE = /\/youtubei\/v1\/(next|browse|search)(?:\?|$)/;
 
   const isVideoBlockingEnabled = () => {
@@ -47,6 +48,26 @@
       window.dispatchEvent(new CustomEvent('yt-adshield-blocked', { detail: { count } }));
     } catch {
       // Ignore dispatch errors
+    }
+  };
+
+  const parseYouTubeJson = (text) => {
+    if (!text || typeof text !== 'string') return null;
+    let prefix = '';
+    let body = text;
+    if (body.startsWith(")]}'")) {
+      const nl = body.indexOf('\n');
+      if (nl !== -1) {
+        prefix = body.slice(0, nl + 1);
+        body = body.slice(nl + 1);
+      }
+    }
+    const trimmed = body.trimStart();
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null;
+    try {
+      return { prefix, data: JSON.parse(body) };
+    } catch {
+      return null;
     }
   };
 
@@ -81,7 +102,6 @@
       if (adKey in item) return true;
     }
 
-    // Check richItemRenderer wrapping an adSlotRenderer so we remove the whole card cleanly
     const richContent = item.richItemRenderer?.content;
     if (richContent && typeof richContent === 'object') {
       for (const adKey of UI_AD_RENDERER_KEYS) {
@@ -92,10 +112,19 @@
     return false;
   };
 
-  // Safe player response cleaner: preserves required structures (streamingData, playbackTracking, playerConfig)
+  // Safe player response cleaner: preserves streamingData, playbackTracking, and playerConfig
   const stripPlayerAds = (data) => {
     if (!data || typeof data !== 'object') return false;
     let removed = false;
+
+    if (Array.isArray(data)) {
+      for (const item of data) {
+        if (item && typeof item === 'object' && stripPlayerAds(item)) {
+          removed = true;
+        }
+      }
+      return removed;
+    }
 
     for (const key of PLAYER_ARRAY_AD_KEYS) {
       if (Array.isArray(data[key]) && data[key].length > 0) {
@@ -133,7 +162,7 @@
     return removed;
   };
 
-  // Safe UI cleaner: only splices ad entries from arrays; never leaves broken empty wrapper objects
+  // Safe UI cleaner: only splices ad entries from arrays; never leaves broken empty wrappers
   const stripUiAds = (node, depth = 0) => {
     if (!node || typeof node !== 'object' || depth > 12) return 0;
     let removedCount = 0;
@@ -164,9 +193,19 @@
   };
 
   const cleanPlayerPayload = (data) => {
-    if (!isVideoBlockingEnabled()) return false;
-    if (stripPlayerAds(data)) {
-      notifyBlocked(1);
+    let blocked = 0;
+    if (isVideoBlockingEnabled() && stripPlayerAds(data)) {
+      blocked++;
+    }
+    if (isUiBlockingEnabled() && Array.isArray(data)) {
+      for (const item of data) {
+        if (item?.response && typeof item.response === 'object') {
+          blocked += stripUiAds(item.response);
+        }
+      }
+    }
+    if (blocked > 0) {
+      notifyBlocked(blocked);
       return true;
     }
     return false;
@@ -222,7 +261,6 @@
   hookInitialGlobal('ytInitialPlayerResponse', cleanPlayerPayload);
   hookInitialGlobal('ytInitialData', cleanUiPayload);
 
-  // Clean embedded raw_player_response if ytplayer was already bootstrapped
   try {
     const rawResp = window.ytplayer?.config?.args?.raw_player_response;
     if (rawResp && typeof rawResp === 'object') {
@@ -232,7 +270,7 @@
     // Ignore
   }
 
-  // Intercept window.fetch cleanly for player, ad_break, next, browse, and search APIs
+  // Intercept window.fetch cleanly for player, ad_break, Shorts, pbj, next, browse, and search APIs
   const originalFetch = window.fetch;
   window.fetch = async function (...args) {
     const response = await originalFetch.apply(this, args);
@@ -248,17 +286,19 @@
 
     try {
       const contentType = response.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) return response;
+      if (!contentType.includes('json') && !contentType.includes('text')) return response;
 
       const clone = response.clone();
-      const json = await clone.json();
-      const changed = isPlayer ? cleanPlayerPayload(json) : cleanUiPayload(json);
+      const text = await clone.text();
+      const parsed = parseYouTubeJson(text);
+      if (!parsed) return response;
 
+      const changed = isPlayer ? cleanPlayerPayload(parsed.data) : cleanUiPayload(parsed.data);
       if (changed) {
         const headers = new Headers(response.headers);
         headers.delete('content-length');
         headers.delete('content-encoding');
-        const cleanedResp = new Response(JSON.stringify(json), {
+        const cleanedResp = new Response(parsed.prefix + JSON.stringify(parsed.data), {
           status: response.status,
           statusText: response.statusText,
           headers
@@ -277,52 +317,86 @@
     return response;
   };
 
-  // Intercept XMLHttpRequest for legacy player/UI calls
+  // Intercept XMLHttpRequest BEFORE YouTube's own onreadystatechange/addEventListener handlers run
+  const cleanXhrIfReady = (xhr) => {
+    if (xhr.__ytAdShieldHandled || xhr.readyState !== 4 || xhr.status !== 200) return;
+    if (xhr.responseType && xhr.responseType !== 'text' && xhr.responseType !== 'json') return;
+
+    const url = xhr.__ytAdShieldUrl || '';
+    const isPlayer = PLAYER_API_RE.test(url);
+    const isUi = !isPlayer && UI_API_RE.test(url);
+    if (!((isPlayer && isVideoBlockingEnabled()) || (isUi && isUiBlockingEnabled()))) return;
+
+    xhr.__ytAdShieldHandled = true;
+
+    try {
+      if (xhr.responseType === 'json') {
+        const raw = xhr.response;
+        const changed = isPlayer ? cleanPlayerPayload(raw) : cleanUiPayload(raw);
+        if (changed) {
+          Object.defineProperty(xhr, 'response', { configurable: true, get: () => raw });
+        }
+        return;
+      }
+
+      const parsed = parseYouTubeJson(xhr.responseText);
+      if (!parsed) return;
+
+      const changed = isPlayer ? cleanPlayerPayload(parsed.data) : cleanUiPayload(parsed.data);
+      if (changed) {
+        const cleanedText = parsed.prefix + JSON.stringify(parsed.data);
+        Object.defineProperty(xhr, 'responseText', { configurable: true, get: () => cleanedText });
+        Object.defineProperty(xhr, 'response', { configurable: true, get: () => cleanedText });
+      }
+    } catch {
+      // Ignore non-JSON or non-configurable XHR responses
+    }
+  };
+
   const originalOpen = XMLHttpRequest.prototype.open;
   const originalSend = XMLHttpRequest.prototype.send;
 
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
     this.__ytAdShieldUrl = typeof url === 'string' ? url : String(url || '');
+    this.__ytAdShieldHandled = false;
+
+    // Register inside open() so our listener runs before any YouTube addEventListener
+    if (!this.__ytAdShieldListenerAdded) {
+      this.__ytAdShieldListenerAdded = true;
+      this.addEventListener('readystatechange', function () {
+        cleanXhrIfReady(this);
+      });
+    }
+
     return originalOpen.call(this, method, url, ...rest);
   };
 
   XMLHttpRequest.prototype.send = function (...args) {
-    const url = this.__ytAdShieldUrl || '';
-    const isPlayer = PLAYER_API_RE.test(url);
-    const isUi = !isPlayer && UI_API_RE.test(url);
-
-    if ((isPlayer && isVideoBlockingEnabled()) || (isUi && isUiBlockingEnabled())) {
-      this.__ytAdShieldHandled = false;
-      this.addEventListener('readystatechange', function () {
-        if (this.__ytAdShieldHandled || this.readyState !== 4 || this.status !== 200) return;
-        if (this.responseType && this.responseType !== 'text' && this.responseType !== 'json') {
-          return;
-        }
-        this.__ytAdShieldHandled = true;
-
-        try {
-          const raw = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);
-          const changed = isPlayer ? cleanPlayerPayload(raw) : cleanUiPayload(raw);
-          if (changed) {
-            const cleanedText = JSON.stringify(raw);
-            Object.defineProperty(this, 'responseText', {
-              configurable: true,
-              get: () => cleanedText
-            });
-            Object.defineProperty(this, 'response', {
-              configurable: true,
-              get: () => (this.responseType === 'json' ? raw : cleanedText)
-            });
-          }
-        } catch {
-          // Ignore non-JSON responses
-        }
-      });
+    // Wrap onreadystatechange & onload so we STILL run first even when YouTube uses property handlers
+    if (typeof this.onreadystatechange === 'function' && !this.onreadystatechange.__ytAdShieldWrapped) {
+      const origCb = this.onreadystatechange;
+      const wrapped = function (...cbArgs) {
+        cleanXhrIfReady(this);
+        return origCb.apply(this, cbArgs);
+      };
+      wrapped.__ytAdShieldWrapped = true;
+      this.onreadystatechange = wrapped;
     }
+
+    if (typeof this.onload === 'function' && !this.onload.__ytAdShieldWrapped) {
+      const origLoad = this.onload;
+      const wrappedLoad = function (...cbArgs) {
+        cleanXhrIfReady(this);
+        return origLoad.apply(this, cbArgs);
+      };
+      wrappedLoad.__ytAdShieldWrapped = true;
+      this.onload = wrappedLoad;
+    }
+
     return originalSend.apply(this, args);
   };
 
-  // Silently drop ad-only telemetry beacons (never touches playback beacons)
+  // Silently drop ad-only telemetry beacons
   const AD_BEACON_RE =
     /(\/api\/stats\/ads|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adservice\.google\.com)/i;
   if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {

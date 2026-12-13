@@ -37,19 +37,31 @@
 
   let observedPlayerEl = null;
   let playerObserver = null;
+  let observedAdModuleEl = null;
+  let adModuleObserver = null;
+  let lastSkipClickAt = 0;
 
   const SKIP_SELECTORS = [
+    '.ytp-skip-ad-button',
+    'button.ytp-skip-ad-button',
     '.ytp-ad-skip-button',
     '.ytp-ad-skip-button-modern',
-    '.ytp-skip-ad-button',
     'button.ytp-ad-skip-button-modern',
+    '.ytp-ad-skip-button-slot button',
+    '.ytp-ad-skip-button-container button',
+    '.ytp-ad-player-overlay-layout__skip-or-preview-container button',
+    '.ytp-ad-action-interstitial button.ytp-skip-ad-button',
+    '.ytp-ad-action-interstitial .ytp-ad-skip-button-slot button',
     '[id^="skip-button"] button',
+    'button[id^="skip-button"]',
     '.ytp-ad-survey-answer-button',
     '.ytp-ad-overlay-close-button'
   ];
 
+  const SKIP_TEXT_RE = /^(bỏ qua|skip(\s+ads?)?)\b/i;
+
   const AD_OVERLAY_SELECTOR =
-    '.ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-preview-container, .ytp-ad-text';
+    '.ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ytp-ad-action-interstitial, .ytp-ad-action-interstitial-background-container, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-preview-container, .ytp-ad-text';
 
   const AD_ELEMENT_SELECTORS = [
     'ytd-ad-slot-renderer',
@@ -365,8 +377,80 @@
     }
   };
 
+  const isElementVisible = (el) => {
+    if (!el || !el.isConnected) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+      return false;
+    }
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  };
+
+  const triggerSkipClick = (btn) => {
+    try {
+      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+      btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      btn.click();
+    } catch {
+      try {
+        btn.click();
+      } catch {
+        // Ignore click failures
+      }
+    }
+  };
+
+  const clickAllVisibleSkipButtons = (player) => {
+    const scope = player || document;
+    const now = Date.now();
+    if (now - lastSkipClickAt < 200) return false;
+
+    const candidates = new Set();
+    for (const selector of SKIP_SELECTORS) {
+      scope.querySelectorAll(selector).forEach((el) => candidates.add(el));
+    }
+
+    // Fallback: match any visible "Bỏ qua" / "Skip" button inside ad overlays & interstitials
+    scope
+      .querySelectorAll(
+        '.ytp-ad-module button, .ytp-ad-module [role="button"], .ytp-ad-action-interstitial button, .ytp-ad-action-interstitial [role="button"], .ytp-ad-player-overlay-layout button'
+      )
+      .forEach((btn) => {
+        const text = (btn.textContent || '').trim();
+        if (text && SKIP_TEXT_RE.test(text)) {
+          candidates.add(btn);
+        }
+      });
+
+    let clicked = false;
+    for (const btn of candidates) {
+      if (isElementVisible(btn)) {
+        triggerSkipClick(btn);
+        clicked = true;
+      }
+    }
+
+    if (clicked) {
+      lastSkipClickAt = now;
+    }
+    return clicked;
+  };
+
+  const hasVisibleInterstitial = (player) => {
+    if (!player) return false;
+    const interstitial = player.querySelector(
+      '.ytp-ad-action-interstitial, .ytp-ad-action-interstitial-background-container'
+    );
+    return isElementVisible(interstitial);
+  };
+
   const isPlayerShowingAd = (player) => {
     if (!player) return false;
+    if (hasVisibleInterstitial(player)) return true;
+
     const hasAdClass =
       player.classList.contains('ad-showing') ||
       player.classList.contains('ad-interrupting');
@@ -388,15 +472,18 @@
       return;
     }
 
+    const interstitialActive = hasVisibleInterstitial(player);
     const isAdShowing = isPlayerShowingAd(player);
 
-    if (isAdShowing && video) {
+    if (isAdShowing) {
       if (!wasAdPlaying) {
-        savedMuted = video.muted;
-        savedPlaybackRate = video.playbackRate > 0 && video.playbackRate <= 2 ? video.playbackRate : 1;
+        if (video) {
+          savedMuted = video.muted;
+          savedPlaybackRate = video.playbackRate > 0 && video.playbackRate <= 2 ? video.playbackRate : 1;
+        }
         wasAdPlaying = true;
         const estimatedAdSec =
-          Number.isFinite(video.duration) && video.duration > 0 && video.duration <= 180
+          video && Number.isFinite(video.duration) && video.duration > 0 && video.duration <= 180
             ? video.duration
             : 15;
         reportBlocked(1, estimatedAdSec);
@@ -407,35 +494,30 @@
         adFastLoopId = setInterval(handleVideoAds, 200);
       }
 
-      video.muted = true;
+      const clickedSkip = clickAllVisibleSkipButtons(player);
 
-      let clickedSkip = false;
-      for (const selector of SKIP_SELECTORS) {
-        const btn = document.querySelector(selector);
-        if (btn && btn.offsetParent !== null) {
-          btn.click();
-          clickedSkip = true;
-        }
-      }
+      if (video && !interstitialActive) {
+        video.muted = true;
 
-      if (
-        !clickedSkip &&
-        video.readyState >= 2 &&
-        video.buffered.length > 0 &&
-        Number.isFinite(video.duration) &&
-        video.duration > 0.5 &&
-        video.duration < 600
-      ) {
-        if (video.playbackRate < 8) {
-          video.playbackRate = 8;
-        }
-        const now = Date.now();
-        if (now - lastSeekAt > 600 && video.currentTime < video.duration - 0.2) {
-          lastSeekAt = now;
-          try {
-            video.currentTime = Math.max(0, video.duration - 0.1);
-          } catch {
-            // Ignore seek errors during stream switch
+        if (
+          !clickedSkip &&
+          video.readyState >= 2 &&
+          video.buffered.length > 0 &&
+          Number.isFinite(video.duration) &&
+          video.duration > 0.5 &&
+          video.duration < 600
+        ) {
+          if (video.playbackRate < 8) {
+            video.playbackRate = 8;
+          }
+          const now = Date.now();
+          if (now - lastSeekAt > 600 && video.currentTime < video.duration - 0.2) {
+            lastSeekAt = now;
+            try {
+              video.currentTime = Math.max(0, video.duration - 0.1);
+            } catch {
+              // Ignore seek errors during stream switch
+            }
           }
         }
       }
@@ -549,19 +631,39 @@
 
   const attachPlayerObserver = () => {
     const player = document.getElementById('movie_player');
-    if (!player || player === observedPlayerEl) return;
+    if (!player) return;
 
-    if (playerObserver) {
-      playerObserver.disconnect();
+    if (player !== observedPlayerEl) {
+      if (playerObserver) {
+        playerObserver.disconnect();
+      }
+      observedPlayerEl = player;
+      playerObserver = new MutationObserver(() => {
+        handleVideoAds();
+      });
+      playerObserver.observe(player, {
+        attributes: true,
+        attributeFilter: ['class']
+      });
     }
-    observedPlayerEl = player;
-    playerObserver = new MutationObserver(() => {
-      handleVideoAds();
-    });
-    playerObserver.observe(player, {
-      attributes: true,
-      attributeFilter: ['class']
-    });
+
+    const adModule = player.querySelector('.ytp-ad-module');
+    if (adModule && adModule !== observedAdModuleEl) {
+      if (adModuleObserver) {
+        adModuleObserver.disconnect();
+      }
+      observedAdModuleEl = adModule;
+      adModuleObserver = new MutationObserver(() => {
+        handleVideoAds();
+      });
+      adModuleObserver.observe(adModule, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['style', 'class', 'hidden']
+      });
+    }
+
     handleVideoAds();
   };
 

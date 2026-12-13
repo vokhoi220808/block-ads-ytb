@@ -10,7 +10,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Manifest-V3-ef4444?style=for-the-badge" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-1.7.0-10b981?style=for-the-badge" alt="Version 1.7.0" />
+    <img src="https://img.shields.io/badge/Version-1.8.0-10b981?style=for-the-badge" alt="Version 1.8.0" />
     <img src="https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-3b82f6?style=for-the-badge" alt="Chromium Browsers" />
   </p>
 </div>
@@ -123,6 +123,7 @@ block-ads-ytb/
 
 ## Changelog
 
+- **v1.8.0**: Fixed `XMLHttpRequest` interceptor ordering (now cleans responses *before* YouTube's `onreadystatechange`/`addEventListener` runs on SPA navigation), added XSSI `)]}'` and `pbj=1` array handling, and added instant detection & auto-click for Ad Action Interstitial end-cards (*"Bỏ qua"* / *"Skip"*) via `querySelectorAll`, text fallback, and direct `.ytp-ad-module` observation.
 - **v1.7.0**: Full code audit fixes (iframe/whitelist bug, multi-tab stats race condition, reversible CSS hiding); added SponsorBlock **Undo** toast button, Shorts SponsorBlock support, Shorts/YT Music channel detection, and *"Still Watching?"* auto-confirm.
 - **v1.6.0**: Resolved black-screen video & player crash bugs (removed `<video>` visibility hiding, added MSE readiness/buffer checks, preserved `streamingData`/`playbackTracking`/`playerConfig`, throttled DOM observer).
 - **v1.5.0**: Redesigned crisp gradient icons, expanded filtering, and added bilingual GitHub documentation.

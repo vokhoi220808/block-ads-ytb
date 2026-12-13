@@ -10,7 +10,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Manifest-V3-ef4444?style=for-the-badge" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-1.7.0-10b981?style=for-the-badge" alt="Version 1.7.0" />
+    <img src="https://img.shields.io/badge/Version-1.8.0-10b981?style=for-the-badge" alt="Version 1.8.0" />
     <img src="https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-3b82f6?style=for-the-badge" alt="Chromium Browsers" />
   </p>
 </div>
@@ -128,6 +128,7 @@ block-ads-ytb/
 
 ## Lịch sử phiên bản
 
+- **v1.8.0**: Sửa thứ tự chặn `XMLHttpRequest` (chạy trước callback của YouTube khi chuyển video SPA), hỗ trợ JSON tiền tố XSSI `)]}'` và mảng `pbj=1`; bổ sung phát hiện và bấm tự động màn hình thẻ kết thúc quảng cáo (**Action Interstitial** / nút **"Bỏ qua >|"**) bằng `querySelectorAll` + nhận diện chữ và quan sát trực tiếp `.ytp-ad-module`.
 - **v1.7.0**: Rà soát và sửa lỗi iframe/whitelist, chống race condition thống kê đa tab, chuyển ẩn DOM sang class đảo ngược được; bổ sung nút **Hoàn tác** SponsorBlock, hỗ trợ SponsorBlock cho Shorts, nhận diện kênh trên Shorts/YT Music, và tự động xác nhận hộp thoại *"Vẫn đang xem?"*.
 - **v1.6.0**: Sửa triệt để lỗi màn hình đen & crash trình phát (bỏ ẩn `<video>`, kiểm tra buffer MSE trước khi tua, bảo toàn `streamingData`/`playbackTracking`/`playerConfig`, tối ưu observer).
 - **v1.5.0**: Thiết kế lại bộ icon gradient sắc nét, mở rộng bộ lọc quảng cáo & tài liệu song ngữ.

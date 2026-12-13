@@ -10,7 +10,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Manifest-V3-ef4444?style=for-the-badge" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-1.5.0-10b981?style=for-the-badge" alt="Version 1.5.0" />
+    <img src="https://img.shields.io/badge/Version-1.6.0-10b981?style=for-the-badge" alt="Version 1.6.0" />
     <img src="https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-3b82f6?style=for-the-badge" alt="Chromium Browsers" />
   </p>
 </div>
@@ -51,9 +51,9 @@ flowchart LR
 
 | Nhóm tính năng | Mô tả chi tiết |
 | :--- | :--- |
-| **Chặn tầng mạng (DNR)** | Chặn `doubleclick.net`, `googlesyndication.com`, `googleadservices.com`, `imasdk.googleapis.com`, `adservice.google.com`, `/pagead/`, `/youtubei/v1/player/ad_break`, `/get_midroll_`, `/ptracking`, `/api/stats/ads`. |
-| **Lọc dữ liệu tầng `MAIN`** | Loại bỏ `adPlacements`, `playerAds`, `adSlots`, `adBreakHeartbeatParams`, `adBreakParams` và payload cảnh báo AdBlock từ `ytInitialPlayerResponse`, `ytInitialData`, `Response.prototype.json/text`, `XMLHttpRequest`, và `JSON.parse` (kiểm tra key $O(1)$). Chặn âm thầm `navigator.sendBeacon` gửi telemetry quảng cáo. |
-| **Watchdog trình phát thích ứng** | Kích hoạt vòng lặp `150ms` **chỉ khi** quảng cáo xuất hiện: tắt tiếng, ẩn khung hình chống chớp quảng cáo, tua nhanh/bấm Skip và gọi fallback `player.skipAd()` / `player.finishAd()` nếu bị kẹt. |
+| **Chặn tầng mạng (DNR)** | Chặn an toàn các domain/telemetry quảng cáo (`doubleclick.net`, `googlesyndication.com`, `googleadservices.com`, `adservice.google.com`, `google.com/pagead/`, `/api/stats/ads`, `qoe/watchtime/delayplay?adformat=`) mà không làm crash luồng phát video. |
+| **Lọc dữ liệu tầng `MAIN`** | Làm rỗng mảng `adPlacements`, `playerAds`, `adSlots` và lọc thẻ quảng cáo/cảnh báo AdBlock từ `ytInitialPlayerResponse`, `ytInitialData`, `fetch` (`/youtubei/v1/player`, `ad_break`, `next`, `browse`, `search`) và `XMLHttpRequest` mà vẫn giữ nguyên `streamingData`, `playbackTracking` và `playerConfig`. |
+| **Watchdog trình phát an toàn** | Quan sát riêng `#movie_player` (không làm lag DOM); ưu tiên bấm nút Skip, chỉ tua/tăng tốc khi buffer MSE đã sẵn sàng (`readyState >= 2`), và luôn khôi phục âm lượng/tốc độ gốc ngay khi hết quảng cáo. |
 | **Dọn giao diện &amp; Shorts / YT Music** | Ẩn banner, quảng cáo bảng tin (kèm thẻ cha để không tạo ô trống), tự lướt qua reel quảng cáo trên YouTube Shorts và ẩn banner quảng bá trên YouTube Music. |
 | **Vượt cảnh báo AdBlock** | Tự động gỡ hộp thoại `ytd-enforcement-message-view-model` và tiếp tục phát video nếu bị tạm dừng. |
 | **SponsorBlock &amp; Đánh dấu tiến trình** | Tự động bỏ qua đoạn `sponsor`, `selfpromo`, `interaction`; gộp đoạn liền kề và hiển thị vạch màu trên thanh tiến trình video. |

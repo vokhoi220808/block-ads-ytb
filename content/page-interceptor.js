@@ -4,14 +4,7 @@
   if (window.__ytAdShieldMainLoaded) return;
   window.__ytAdShieldMainLoaded = true;
 
-  const PLAYER_AD_KEYS = [
-    'adPlacements',
-    'playerAds',
-    'adSlots',
-    'adBreakHeartbeatParams',
-    'adBreakParams',
-    'adInfo'
-  ];
+  const PLAYER_ARRAY_AD_KEYS = ['adPlacements', 'playerAds', 'adSlots'];
 
   const UI_AD_RENDERER_KEYS = new Set([
     'adSlotRenderer',
@@ -28,7 +21,8 @@
     'bkaEnforcementMessageViewModel'
   ]);
 
-  const TARGET_API_RE = /\/youtubei\/v1\/(player|next|browse|search)/;
+  const PLAYER_API_RE = /\/youtubei\/v1\/player(?:\/ad_break)?(?:\?|$)/;
+  const UI_API_RE = /\/youtubei\/v1\/(next|browse|search)(?:\?|$)/;
 
   const isVideoBlockingEnabled = () => {
     const root = document.documentElement;
@@ -52,66 +46,74 @@
     try {
       window.dispatchEvent(new CustomEvent('yt-adshield-blocked', { detail: { count } }));
     } catch {
-      // Ignore dispatch errors in restricted contexts
+      // Ignore dispatch errors
     }
   };
 
-  const hasEnforcementPayload = (obj) => {
+  const isEnforcementAction = (obj) => {
     if (!obj || typeof obj !== 'object') return false;
     if ('enforcementMessageViewModel' in obj || 'bkaEnforcementMessageViewModel' in obj) {
       return true;
     }
     const popup = obj.openPopupAction?.popup || obj.showDialogCommand?.dialog;
     if (popup && typeof popup === 'object') {
-      return Boolean(
-        popup.enforcementMessageViewModel ||
-          popup.bkaEnforcementMessageViewModel ||
-          JSON.stringify(popup).includes('enforcementMessageViewModel')
-      );
+      if (popup.enforcementMessageViewModel || popup.bkaEnforcementMessageViewModel) {
+        return true;
+      }
+      const modal =
+        popup.confirmDialogRenderer ||
+        popup.notificationActionRenderer ||
+        popup.dialogViewModel;
+      if (modal && typeof modal === 'object') {
+        if ('enforcementMessageViewModel' in modal || 'bkaEnforcementMessageViewModel' in modal) {
+          return true;
+        }
+      }
     }
     return false;
   };
 
+  const isAdArrayItem = (item) => {
+    if (!item || typeof item !== 'object') return false;
+    if (isEnforcementAction(item)) return true;
+
+    for (const adKey of UI_AD_RENDERER_KEYS) {
+      if (adKey in item) return true;
+    }
+
+    // Check richItemRenderer wrapping an adSlotRenderer so we remove the whole card cleanly
+    const richContent = item.richItemRenderer?.content;
+    if (richContent && typeof richContent === 'object') {
+      for (const adKey of UI_AD_RENDERER_KEYS) {
+        if (adKey in richContent) return true;
+      }
+    }
+
+    return false;
+  };
+
+  // Safe player response cleaner: preserves required structures (streamingData, playbackTracking, playerConfig)
   const stripPlayerAds = (data) => {
     if (!data || typeof data !== 'object') return false;
     let removed = false;
 
-    for (const key of PLAYER_AD_KEYS) {
-      if (key in data && data[key] !== undefined) {
-        delete data[key];
+    for (const key of PLAYER_ARRAY_AD_KEYS) {
+      if (Array.isArray(data[key]) && data[key].length > 0) {
+        data[key] = [];
         removed = true;
       }
     }
 
-    if (data.playerConfig?.adConfig) {
-      delete data.playerConfig.adConfig;
-      removed = true;
-    }
-
-    if (data.streamingData && typeof data.streamingData === 'object') {
-      if ('adBreakParams' in data.streamingData) {
-        delete data.streamingData.adBreakParams;
+    if (data.auxiliaryUi?.messageRenderers) {
+      const mr = data.auxiliaryUi.messageRenderers;
+      if ('bkaEnforcementMessageViewModel' in mr) {
+        delete mr.bkaEnforcementMessageViewModel;
         removed = true;
       }
-    }
-
-    if (data.playbackTracking && typeof data.playbackTracking === 'object') {
-      for (const trackKey of ['ptrackingUrl', 'atrUrl']) {
-        if (trackKey in data.playbackTracking) {
-          delete data.playbackTracking[trackKey];
-          removed = true;
-        }
+      if ('enforcementMessageViewModel' in mr) {
+        delete mr.enforcementMessageViewModel;
+        removed = true;
       }
-    }
-
-    if (data.auxiliaryUi?.messageRenderers?.bkaEnforcementMessageViewModel) {
-      delete data.auxiliaryUi.messageRenderers.bkaEnforcementMessageViewModel;
-      removed = true;
-    }
-
-    if (data.auxiliaryUi?.messageRenderers?.enforcementMessageViewModel) {
-      delete data.auxiliaryUi.messageRenderers.enforcementMessageViewModel;
-      removed = true;
     }
 
     if (data.playerResponse && typeof data.playerResponse === 'object') {
@@ -121,10 +123,8 @@
     if (Array.isArray(data.onResponseReceivedEndpoints)) {
       for (let i = data.onResponseReceivedEndpoints.length - 1; i >= 0; i--) {
         const endpoint = data.onResponseReceivedEndpoints[i];
-        if (hasEnforcementPayload(endpoint)) {
+        if (isEnforcementAction(endpoint)) {
           data.onResponseReceivedEndpoints.splice(i, 1);
-          removed = true;
-        } else if (endpoint && typeof endpoint === 'object' && stripPlayerAds(endpoint)) {
           removed = true;
         }
       }
@@ -133,29 +133,18 @@
     return removed;
   };
 
+  // Safe UI cleaner: only splices ad entries from arrays; never leaves broken empty wrapper objects
   const stripUiAds = (node, depth = 0) => {
-    if (!node || typeof node !== 'object' || depth > 14) return 0;
+    if (!node || typeof node !== 'object' || depth > 12) return 0;
     let removedCount = 0;
 
     if (Array.isArray(node)) {
       for (let i = node.length - 1; i >= 0; i--) {
         const item = node[i];
-        if (!item || typeof item !== 'object') continue;
-
-        let isAdItem = hasEnforcementPayload(item);
-        if (!isAdItem) {
-          for (const adKey of UI_AD_RENDERER_KEYS) {
-            if (adKey in item) {
-              isAdItem = true;
-              break;
-            }
-          }
-        }
-
-        if (isAdItem) {
+        if (isAdArrayItem(item)) {
           node.splice(i, 1);
           removedCount++;
-        } else {
+        } else if (item && typeof item === 'object') {
           removedCount += stripUiAds(item, depth + 1);
         }
       }
@@ -163,18 +152,27 @@
     }
 
     for (const key of Object.keys(node)) {
-      if (UI_AD_RENDERER_KEYS.has(key)) {
-        delete node[key];
-        removedCount++;
-      } else if (typeof node[key] === 'object' && node[key] !== null) {
-        removedCount += stripUiAds(node[key], depth + 1);
+      const val = node[key];
+      if (!val || typeof val !== 'object') continue;
+      if (key === 'streamingData' || key === 'playbackTracking' || key === 'playerConfig') {
+        continue;
       }
+      removedCount += stripUiAds(val, depth + 1);
     }
 
     return removedCount;
   };
 
-  const cleanPayload = (data) => {
+  const cleanPlayerPayload = (data) => {
+    if (!isVideoBlockingEnabled()) return false;
+    if (stripPlayerAds(data)) {
+      notifyBlocked(1);
+      return true;
+    }
+    return false;
+  };
+
+  const cleanUiPayload = (data) => {
     let blocked = 0;
     if (isVideoBlockingEnabled() && stripPlayerAds(data)) {
       blocked++;
@@ -189,10 +187,14 @@
     return false;
   };
 
-  const hookInitialGlobal = (propName) => {
+  const hookInitialGlobal = (propName, cleaner) => {
     let cached = window[propName];
     if (cached && typeof cached === 'object') {
-      cleanPayload(cached);
+      try {
+        cleaner(cached);
+      } catch {
+        // Ignore
+      }
     }
     try {
       Object.defineProperty(window, propName, {
@@ -203,7 +205,11 @@
         },
         set(value) {
           if (value && typeof value === 'object') {
-            cleanPayload(value);
+            try {
+              cleaner(value);
+            } catch {
+              // Ignore
+            }
           }
           cached = value;
         }
@@ -213,41 +219,100 @@
     }
   };
 
-  hookInitialGlobal('ytInitialPlayerResponse');
-  hookInitialGlobal('ytInitialData');
+  hookInitialGlobal('ytInitialPlayerResponse', cleanPlayerPayload);
+  hookInitialGlobal('ytInitialData', cleanUiPayload);
 
-  // Hook JSON.parse with an O(1) top-level key check for embedded/dynamic ad payloads
-  const origJsonParse = JSON.parse;
-  JSON.parse = function (...args) {
-    const result = origJsonParse.apply(this, args);
-    if (
-      result &&
-      typeof result === 'object' &&
-      (isVideoBlockingEnabled() || isUiBlockingEnabled())
-    ) {
-      if (
-        'adPlacements' in result ||
-        'playerAds' in result ||
-        'adSlots' in result ||
-        'adBreakHeartbeatParams' in result ||
-        'adSlotRenderer' in result ||
-        'playerResponse' in result ||
-        'auxiliaryUi' in result ||
-        'onResponseReceivedEndpoints' in result
-      ) {
+  // Intercept window.fetch cleanly for player, ad_break, next, browse, and search APIs
+  const originalFetch = window.fetch;
+  window.fetch = async function (...args) {
+    const response = await originalFetch.apply(this, args);
+    if (!response || !response.ok) return response;
+
+    const url = response.url || (typeof args[0] === 'string' ? args[0] : args[0]?.url || '');
+    const isPlayer = PLAYER_API_RE.test(url);
+    const isUi = !isPlayer && UI_API_RE.test(url);
+    if (!isPlayer && !isUi) return response;
+
+    if (isPlayer && !isVideoBlockingEnabled()) return response;
+    if (isUi && !isUiBlockingEnabled() && !isVideoBlockingEnabled()) return response;
+
+    try {
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return response;
+
+      const clone = response.clone();
+      const json = await clone.json();
+      const changed = isPlayer ? cleanPlayerPayload(json) : cleanUiPayload(json);
+
+      if (changed) {
+        const headers = new Headers(response.headers);
+        headers.delete('content-length');
+        headers.delete('content-encoding');
+        const cleanedResp = new Response(JSON.stringify(json), {
+          status: response.status,
+          statusText: response.statusText,
+          headers
+        });
         try {
-          cleanPayload(result);
+          Object.defineProperty(cleanedResp, 'url', { value: response.url });
         } catch {
-          // Ignore cleaning errors on frozen objects
+          // Ignore if non-configurable
         }
+        return cleanedResp;
       }
+    } catch {
+      // Fall back to untouched original response on any error
     }
-    return result;
+
+    return response;
   };
 
-  // Block ad-telemetry beacons silently
+  // Intercept XMLHttpRequest for legacy player/UI calls
+  const originalOpen = XMLHttpRequest.prototype.open;
+  const originalSend = XMLHttpRequest.prototype.send;
+
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    this.__ytAdShieldUrl = typeof url === 'string' ? url : String(url || '');
+    return originalOpen.call(this, method, url, ...rest);
+  };
+
+  XMLHttpRequest.prototype.send = function (...args) {
+    const url = this.__ytAdShieldUrl || '';
+    const isPlayer = PLAYER_API_RE.test(url);
+    const isUi = !isPlayer && UI_API_RE.test(url);
+
+    if ((isPlayer && isVideoBlockingEnabled()) || (isUi && isUiBlockingEnabled())) {
+      this.addEventListener('readystatechange', function () {
+        if (this.readyState !== 4 || this.status !== 200) return;
+        if (this.responseType && this.responseType !== 'text' && this.responseType !== 'json') {
+          return;
+        }
+
+        try {
+          const raw = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);
+          const changed = isPlayer ? cleanPlayerPayload(raw) : cleanUiPayload(raw);
+          if (changed) {
+            const cleanedText = JSON.stringify(raw);
+            Object.defineProperty(this, 'responseText', {
+              configurable: true,
+              get: () => cleanedText
+            });
+            Object.defineProperty(this, 'response', {
+              configurable: true,
+              get: () => (this.responseType === 'json' ? raw : cleanedText)
+            });
+          }
+        } catch {
+          // Ignore non-JSON responses
+        }
+      });
+    }
+    return originalSend.apply(this, args);
+  };
+
+  // Silently drop ad-only telemetry beacons (never touches playback beacons)
   const AD_BEACON_RE =
-    /(\/pagead\/|\/api\/stats\/ads|\/ptracking|\/api\/stats\/atr|doubleclick\.net|googlesyndication\.com|googleadservices\.com)/i;
+    /(\/api\/stats\/ads|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adservice\.google\.com)/i;
   if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
     const origSendBeacon = navigator.sendBeacon.bind(navigator);
     navigator.sendBeacon = function (url, data) {
@@ -261,101 +326,4 @@
       return origSendBeacon(url, data);
     };
   }
-
-  // Allow isolated-world ad-blocker to invoke player ad-skip APIs if an ad stalls
-  window.addEventListener('yt-adshield-force-skip', () => {
-    if (!isVideoBlockingEnabled()) return;
-    try {
-      const player = document.getElementById('movie_player');
-      if (player && player.classList.contains('ad-showing')) {
-        if (typeof player.skipAd === 'function') player.skipAd();
-        if (typeof player.finishAd === 'function') player.finishAd();
-      }
-    } catch {
-      // Ignore internal player errors
-    }
-  });
-
-  // Hook Response.prototype.json and Response.prototype.text for /youtubei/v1/ APIs
-  const origRespJson = Response.prototype.json;
-  const origRespText = Response.prototype.text;
-
-  Response.prototype.json = async function () {
-    const data = await origRespJson.call(this);
-    if (
-      (isVideoBlockingEnabled() || isUiBlockingEnabled()) &&
-      this.url &&
-      TARGET_API_RE.test(this.url)
-    ) {
-      try {
-        cleanPayload(data);
-      } catch {
-        // Ignore cleaning errors
-      }
-    }
-    return data;
-  };
-
-  Response.prototype.text = async function () {
-    const rawText = await origRespText.call(this);
-    if (
-      (isVideoBlockingEnabled() || isUiBlockingEnabled()) &&
-      this.url &&
-      TARGET_API_RE.test(this.url) &&
-      rawText &&
-      rawText.startsWith('{')
-    ) {
-      try {
-        const parsed = JSON.parse(rawText);
-        if (cleanPayload(parsed)) {
-          return JSON.stringify(parsed);
-        }
-      } catch {
-        // Return raw text if not valid JSON
-      }
-    }
-    return rawText;
-  };
-
-  // Hook XMLHttpRequest for legacy player/next API calls
-  const originalOpen = XMLHttpRequest.prototype.open;
-  const originalSend = XMLHttpRequest.prototype.send;
-
-  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-    this.__ytAdShieldUrl = typeof url === 'string' ? url : String(url || '');
-    return originalOpen.call(this, method, url, ...rest);
-  };
-
-  XMLHttpRequest.prototype.send = function (...args) {
-    if (
-      (isVideoBlockingEnabled() || isUiBlockingEnabled()) &&
-      this.__ytAdShieldUrl &&
-      TARGET_API_RE.test(this.__ytAdShieldUrl)
-    ) {
-      this.addEventListener('readystatechange', function () {
-        if (this.readyState !== 4 || this.status !== 200) return;
-        if (this.responseType && this.responseType !== 'text' && this.responseType !== 'json') {
-          return;
-        }
-
-        try {
-          const raw = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);
-          if (cleanPayload(raw)) {
-            const cleanedText = JSON.stringify(raw);
-            Object.defineProperty(this, 'responseText', {
-              configurable: true,
-              get: () => cleanedText
-            });
-            Object.defineProperty(this, 'response', {
-              configurable: true,
-              get: () => (this.responseType === 'json' ? raw : cleanedText)
-            });
-          }
-        } catch {
-          // Ignore non-JSON payloads
-        }
-      });
-    }
-    return originalSend.apply(this, args);
-  };
 })();

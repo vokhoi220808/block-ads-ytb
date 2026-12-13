@@ -10,7 +10,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Manifest-V3-ef4444?style=for-the-badge" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-1.5.0-10b981?style=for-the-badge" alt="Version 1.5.0" />
+    <img src="https://img.shields.io/badge/Version-1.6.0-10b981?style=for-the-badge" alt="Version 1.6.0" />
     <img src="https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-3b82f6?style=for-the-badge" alt="Chromium Browsers" />
   </p>
 </div>
@@ -51,9 +51,9 @@ flowchart LR
 
 | Category | Details |
 | :--- | :--- |
-| **Network Blocking (DNR)** | Blocks `doubleclick.net`, `googlesyndication.com`, `googleadservices.com`, `imasdk.googleapis.com`, `adservice.google.com`, `/pagead/`, `/youtubei/v1/player/ad_break`, `/get_midroll_`, `/ptracking`, and `/api/stats/ads`. |
-| **`MAIN` World Interception** | Strips `adPlacements`, `playerAds`, `adSlots`, `adBreakHeartbeatParams`, `adBreakParams`, and enforcement payloads from `ytInitialPlayerResponse`, `ytInitialData`, `Response.prototype.json/text`, `XMLHttpRequest`, and `JSON.parse` (via an $O(1)$ top-level key check). Silently neutralizes `navigator.sendBeacon` ad telemetry. |
-| **Adaptive Player Watchdog** | Runs a `150ms` fast loop **only while** an ad is active—muting audio, hiding ad frames to prevent visual flashes, fast-forwarding/skipping, and invoking `player.skipAd()` / `player.finishAd()` fallback if an ad stalls. |
+| **Network Blocking (DNR)** | Safely blocks third-party ad networks and ad telemetry (`doubleclick.net`, `googlesyndication.com`, `googleadservices.com`, `adservice.google.com`, `google.com/pagead/`, `/api/stats/ads`, `qoe/watchtime/delayplay?adformat=`) without breaking YouTube playback. |
+| **`MAIN` World Interception** | Empties `adPlacements`, `playerAds`, `adSlots` and removes ad/enforcement items from `ytInitialPlayerResponse`, `ytInitialData`, `fetch` (`/youtubei/v1/player`, `ad_break`, `next`, `browse`, `search`), and `XMLHttpRequest` while preserving `streamingData`, `playbackTracking`, and `playerConfig`. |
+| **Safe Player Watchdog** | Observes `#movie_player` directly (zero main-thread lag); prioritizes skip buttons, only seeks/fast-forwards once MSE buffer is ready (`readyState >= 2`), and reliably restores original audio/speed after ads end. |
 | **UI, Shorts &amp; YT Music** | Hides feed/banner ads along with their parent grid containers (no blank gaps), auto-skips ad reels in YouTube Shorts, and hides promo banners on YouTube Music. |
 | **Anti-Adblock Bypass** | Removes `ytd-enforcement-message-view-model` dialogs and resumes playback if YouTube pauses the video. |
 | **SponsorBlock &amp; Progress Markers** | Skips `sponsor`, `selfpromo`, and `interaction` segments, merges adjacent segments, and renders colored markers on the video progress bar. |

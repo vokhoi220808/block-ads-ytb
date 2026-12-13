@@ -14,20 +14,24 @@
   };
 
   let wasAdPlaying = false;
-  let adStartedAt = 0;
-  let lastForceSkipAt = 0;
   let savedMuted = false;
   let savedPlaybackRate = 1;
+  let lastSeekAt = 0;
   let adFastLoopId = null;
+
   let pendingCount = 0;
   let pendingSavedSeconds = 0;
   let flushTimer = null;
+  let domCleanupTimer = null;
   let lastShortsSkipAt = 0;
 
   let currentVideoId = null;
   let sponsorSegments = [];
   let skippedSegmentKeys = new Set();
   let toastTimer = null;
+
+  let observedPlayerEl = null;
+  let playerObserver = null;
 
   const SKIP_SELECTORS = [
     '.ytp-ad-skip-button',
@@ -38,6 +42,9 @@
     '.ytp-ad-survey-answer-button',
     '.ytp-ad-overlay-close-button'
   ];
+
+  const AD_OVERLAY_SELECTOR =
+    '.ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-preview-container, .ytp-ad-text';
 
   const AD_ELEMENT_SELECTORS = [
     'ytd-ad-slot-renderer',
@@ -97,9 +104,19 @@
     const root = document.documentElement;
     if (!root) return;
     const active = isEffectivelyEnabled();
-    root.setAttribute('data-yt-adblock-enabled', active ? 'true' : 'false');
-    root.setAttribute('data-yt-adblock-video', active && settings.blockVideoAds ? 'true' : 'false');
-    root.setAttribute('data-yt-adblock-ui', active && settings.blockUiAds ? 'true' : 'false');
+    const nextEnabled = active ? 'true' : 'false';
+    const nextVideo = active && settings.blockVideoAds ? 'true' : 'false';
+    const nextUi = active && settings.blockUiAds ? 'true' : 'false';
+
+    if (root.getAttribute('data-yt-adblock-enabled') !== nextEnabled) {
+      root.setAttribute('data-yt-adblock-enabled', nextEnabled);
+    }
+    if (root.getAttribute('data-yt-adblock-video') !== nextVideo) {
+      root.setAttribute('data-yt-adblock-video', nextVideo);
+    }
+    if (root.getAttribute('data-yt-adblock-ui') !== nextUi) {
+      root.setAttribute('data-yt-adblock-ui', nextUi);
+    }
   };
 
   const showToast = (message) => {
@@ -241,10 +258,10 @@
     }
 
     const player = document.getElementById('movie_player');
-    if (player?.classList.contains('ad-showing')) return;
+    if (!player || player.classList.contains('ad-showing')) return;
 
-    const video = player?.querySelector('video.html5-main-video');
-    if (!video || !Number.isFinite(video.currentTime)) return;
+    const video = player.querySelector('video.html5-main-video');
+    if (!video || video.readyState < 2 || !Number.isFinite(video.currentTime)) return;
 
     if (
       Number.isFinite(video.duration) &&
@@ -274,24 +291,59 @@
     }
   };
 
+  const restoreVideoState = (video, resumeIfStuck = false) => {
+    stopAdFastLoop();
+    const targetVideo = video || document.querySelector('#movie_player video.html5-main-video');
+    const wasActive = wasAdPlaying;
+    wasAdPlaying = false;
+
+    if (targetVideo) {
+      if (wasActive) {
+        targetVideo.muted = savedMuted;
+        targetVideo.playbackRate = savedPlaybackRate > 0 && savedPlaybackRate <= 2 ? savedPlaybackRate : 1;
+        if (resumeIfStuck && targetVideo.paused && !targetVideo.ended && targetVideo.currentTime < 2) {
+          targetVideo.play().catch(() => {});
+        }
+      }
+      if (targetVideo.style.visibility) {
+        targetVideo.style.visibility = '';
+      }
+      if (targetVideo.style.opacity) {
+        targetVideo.style.opacity = '';
+      }
+    }
+  };
+
+  const isPlayerShowingAd = (player) => {
+    if (!player) return false;
+    const hasAdClass =
+      player.classList.contains('ad-showing') ||
+      player.classList.contains('ad-interrupting');
+    if (!hasAdClass) return false;
+
+    const adModule = player.querySelector('.ytp-ad-module');
+    return Boolean(
+      player.querySelector(AD_OVERLAY_SELECTOR) ||
+        (adModule && adModule.childElementCount > 0)
+    );
+  };
+
   const handleVideoAds = () => {
+    const player = document.getElementById('movie_player');
+    const video = player?.querySelector('video.html5-main-video');
+
     if (!isEffectivelyEnabled() || !settings.autoSkipAds) {
-      stopAdFastLoop();
+      restoreVideoState(video);
       return;
     }
 
-    const player = document.getElementById('movie_player');
-    const video = player?.querySelector('video.html5-main-video');
-    const isAdShowing =
-      player?.classList.contains('ad-showing') ||
-      player?.classList.contains('ad-interrupting');
+    const isAdShowing = isPlayerShowingAd(player);
 
     if (isAdShowing && video) {
       if (!wasAdPlaying) {
         savedMuted = video.muted;
-        savedPlaybackRate = video.playbackRate || 1;
+        savedPlaybackRate = video.playbackRate > 0 && video.playbackRate <= 2 ? video.playbackRate : 1;
         wasAdPlaying = true;
-        adStartedAt = Date.now();
         const estimatedAdSec =
           Number.isFinite(video.duration) && video.duration > 0 && video.duration <= 180
             ? video.duration
@@ -301,40 +353,47 @@
       }
 
       if (adFastLoopId === null) {
-        adFastLoopId = setInterval(handleVideoAds, 150);
+        adFastLoopId = setInterval(handleVideoAds, 200);
       }
 
       video.muted = true;
-      video.style.visibility = 'hidden';
 
-      if (Number.isFinite(video.duration) && video.duration > 0) {
-        video.playbackRate = 16;
-        if (video.currentTime < video.duration - 0.1) {
-          video.currentTime = video.duration - 0.05;
-        }
-      }
-
+      // Click skip buttons first (cleanest path for YouTube's player state machine)
+      let clickedSkip = false;
       for (const selector of SKIP_SELECTORS) {
         const btn = document.querySelector(selector);
         if (btn && btn.offsetParent !== null) {
           btn.click();
+          clickedSkip = true;
         }
       }
 
-      const now = Date.now();
-      if (now - adStartedAt > 1200 && now - lastForceSkipAt > 1000) {
-        lastForceSkipAt = now;
-        window.dispatchEvent(new CustomEvent('yt-adshield-force-skip'));
+      // Only fast-forward/seek once media metadata & buffer are ready (prevents MSE black-screen stalls)
+      if (
+        !clickedSkip &&
+        video.readyState >= 2 &&
+        video.buffered.length > 0 &&
+        Number.isFinite(video.duration) &&
+        video.duration > 0.5 &&
+        video.duration < 600
+      ) {
+        if (video.playbackRate < 8) {
+          video.playbackRate = 8;
+        }
+        const now = Date.now();
+        if (now - lastSeekAt > 600 && video.currentTime < video.duration - 0.2) {
+          lastSeekAt = now;
+          try {
+            video.currentTime = Math.max(0, video.duration - 0.1);
+          } catch {
+            // Ignore seek errors during stream switch
+          }
+        }
       }
-    } else {
-      stopAdFastLoop();
-      if (wasAdPlaying && video) {
-        video.muted = savedMuted;
-        video.playbackRate = savedPlaybackRate;
-        video.style.visibility = '';
-        wasAdPlaying = false;
-        adStartedAt = 0;
-      }
+    } else if (wasAdPlaying) {
+      restoreVideoState(video, true);
+    } else if (video && video.style.visibility === 'hidden') {
+      video.style.visibility = '';
     }
   };
 
@@ -378,7 +437,7 @@
       const backdrop = document.querySelector('tp-yt-iron-overlay-backdrop');
       if (backdrop) backdrop.remove();
 
-      const video = document.querySelector('video.html5-main-video');
+      const video = document.querySelector('#movie_player video.html5-main-video');
       if (video && video.paused) {
         video.play().catch(() => {});
       }
@@ -396,11 +455,13 @@
           node.dataset.ytAdShieldHidden = '1';
           node.style.setProperty('display', 'none', 'important');
 
-          // Collapse parent grid card/section to prevent blank gaps
-          const parentCard = node.closest('ytd-rich-item-renderer, ytd-rich-section-renderer');
-          if (parentCard && !parentCard.dataset.ytAdShieldHidden) {
-            parentCard.dataset.ytAdShieldHidden = '1';
-            parentCard.style.setProperty('display', 'none', 'important');
+          // Only collapse a single rich-item card wrapping an ad slot (never collapse full shelves)
+          if (node.tagName === 'YTD-AD-SLOT-RENDERER') {
+            const parentCard = node.closest('ytd-rich-item-renderer');
+            if (parentCard && !parentCard.dataset.ytAdShieldHidden) {
+              parentCard.dataset.ytAdShieldHidden = '1';
+              parentCard.style.setProperty('display', 'none', 'important');
+            }
           }
 
           reportBlocked(1, 0);
@@ -409,14 +470,43 @@
     }
   };
 
-  const runCleanup = () => {
-    syncDomAttributes();
-    if (!isEffectivelyEnabled()) return;
+  const attachPlayerObserver = () => {
+    const player = document.getElementById('movie_player');
+    if (!player || player === observedPlayerEl) return;
+
+    if (playerObserver) {
+      playerObserver.disconnect();
+    }
+    observedPlayerEl = player;
+    playerObserver = new MutationObserver(() => {
+      handleVideoAds();
+    });
+    playerObserver.observe(player, {
+      attributes: true,
+      attributeFilter: ['class']
+    });
     handleVideoAds();
-    checkSponsorSegments();
+  };
+
+  const runDomCleanup = () => {
+    syncDomAttributes();
+    attachPlayerObserver();
+    if (!isEffectivelyEnabled()) {
+      restoreVideoState();
+      return;
+    }
+    handleVideoAds();
     handleShortsAds();
     dismissAntiAdblockDialog();
     removeDomAds();
+  };
+
+  const scheduleDomCleanup = () => {
+    if (domCleanupTimer !== null) return;
+    domCleanupTimer = setTimeout(() => {
+      domCleanupTimer = null;
+      runDomCleanup();
+    }, 250);
   };
 
   window.addEventListener('yt-adshield-blocked', (event) => {
@@ -469,40 +559,40 @@
     if (changes.skipSponsors || changes.enabled || changes.whitelistedChannels) {
       loadSponsorSegments(true);
     }
-    runCleanup();
+    runDomCleanup();
   });
 
   window.addEventListener('yt-navigate-finish', () => {
-    wasAdPlaying = false;
-    stopAdFastLoop();
+    restoreVideoState();
     syncDomAttributes();
+    attachPlayerObserver();
     loadSponsorSegments(true);
-    setTimeout(runCleanup, 150);
+    setTimeout(runDomCleanup, 200);
   });
 
   const startObserver = () => {
     const target = document.body || document.documentElement;
     if (!target) return;
 
-    const observer = new MutationObserver(() => {
-      runCleanup();
+    // Observe childList only on body (throttled) to avoid 60fps main-thread lag on class ticks
+    const domObserver = new MutationObserver(() => {
+      scheduleDomCleanup();
     });
 
-    observer.observe(target, {
+    domObserver.observe(target, {
       childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class', 'is-active']
+      subtree: true
     });
 
     setInterval(() => {
+      attachPlayerObserver();
       if (sponsorSegments.length > 0) {
         checkSponsorSegments();
       }
     }, 500);
 
     loadSponsorSegments(true);
-    runCleanup();
+    runDomCleanup();
   };
 
   if (document.readyState === 'loading') {

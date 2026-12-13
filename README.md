@@ -19,51 +19,52 @@
 
 ## Mục lục
 
-- [Giới thiệu](#-giới-thiệu)
-- [Kiến trúc đa tầng](#-kiến-trúc-đa-tầng)
-- [Tính năng nổi bật](#-tính-năng-nổi-bật)
-- [Cài đặt](#-cài-đặt)
-- [Hướng dẫn sử dụng](#-hướng-dẫn-sử-dụng)
-- [Cấu trúc mã nguồn](#-cấu-trúc-mã-nguồn)
-- [Quyền truy cập &amp; Quyền riêng tư](#-quyền-truy-cập--quyền-riêng-tư)
-- [Khắc phục sự cố](#-khắc-phục-sự-cố)
-- [Đóng góp](#-đóng-góp)
+- [Giới thiệu](#giới-thiệu)
+- [Kiến trúc đa tầng](#kiến-trúc-đa-tầng)
+- [Tính năng nổi bật](#tính-năng-nổi-bật)
+- [Cài đặt](#cài-đặt)
+- [Hướng dẫn sử dụng](#hướng-dẫn-sử-dụng)
+- [Cấu trúc mã nguồn](#cấu-trúc-mã-nguồn)
+- [Quyền truy cập và Quyền riêng tư](#quyền-truy-cập-và-quyền-riêng-tư)
+- [Lịch sử phiên bản](#lịch-sử-phiên-bản)
+- [Khắc phục sự cố](#khắc-phục-sự-cố)
+- [Đóng góp](#đóng-góp)
 
 ---
 
 ## Giới thiệu
 
-**YT AdShield** là extension mã nguồn mở được xây dựng theo chuẩn **Manifest V3**, tập trung vào hiệu năng nhẹ và khả năng chặn quảng cáo triệt để trên **YouTube** và **YouTube Music**. Thay vì chỉ ẩn giao diện bằng CSS, YT AdShield can thiệp từ tầng mạng, tầng dữ liệu API của trình phát, đến vòng lặp giám sát trình phát và tích hợp **SponsorBlock** để bỏ qua cả các đoạn quảng cáo do creator tự đọc trong video.
+**YT AdShield** là extension mã nguồn mở được xây dựng theo chuẩn **Manifest V3**, tập trung vào độ ổn định (không gây đen màn hình / crash trình phát), hiệu năng nhẹ và khả năng chặn quảng cáo toàn diện trên **YouTube** và **YouTube Music**. Extension hoạt động phối hợp ở 3 tầng (DNR, `MAIN` world, và Watchdog trình phát), đồng thời tích hợp **SponsorBlock** (có nút **Hoàn tác**) và tính năng tự động giữ phát khi YouTube hỏi *"Vẫn đang xem?"*.
 
 ## Kiến trúc đa tầng
 
 ```mermaid
 flowchart LR
-    A["Yêu cầu mạng YouTube"] --> B["Tầng 1: Declarative Net Request\n(rules/yt-ads.json)"]
-    B -->|Chặn ad endpoints &amp; telemetry| X["Đã chặn"]
-    B -->|Dữ liệu video hợp lệ| C["Tầng 2: MAIN World Interceptor\n(content/page-interceptor.js)"]
-    C -->|Lọc JSON.parse / Response / XHR / Beacon| D["Tầng 3: Watchdog &amp; DOM\n(content/ad-blocker.js)"]
-    D -->|Tua quảng cáo + Ẩn banner/Shorts| E["Trình phát sạch"]
-    F["SponsorBlock API\n(sponsor.ajay.app)"] -->|Mốc thời gian tài trợ| D
+    A["Yêu cầu mạng YouTube"] --> B["Tầng 1: Declarative Net Request (rules/yt-ads.json)"]
+    B -->|Chặn ad domains và telemetry| X["Đã chặn"]
+    B -->|Dữ liệu video hợp lệ| C["Tầng 2: MAIN World Interceptor (page-interceptor.js)"]
+    C -->|Lọc ytInitial, fetch, XHR và sendBeacon| D["Tầng 3: Player Watchdog và DOM (ad-blocker.js)"]
+    D -->|Bỏ qua quảng cáo, Shorts và hộp thoại chờ| E["Trình phát mượt, không lỗi đen"]
+    F["SponsorBlock API (sponsor.ajay.app)"] -->|Mốc thời gian tài trợ| D
 ```
 
 ## Tính năng nổi bật
 
 | Nhóm tính năng | Mô tả chi tiết |
 | :--- | :--- |
-| **Chặn tầng mạng (DNR)** | Chặn an toàn các domain/telemetry quảng cáo (`doubleclick.net`, `googlesyndication.com`, `googleadservices.com`, `adservice.google.com`, `google.com/pagead/`, `/api/stats/ads`, `qoe/watchtime/delayplay?adformat=`) mà không làm crash luồng phát video. |
-| **Lọc dữ liệu tầng `MAIN`** | Làm rỗng mảng `adPlacements`, `playerAds`, `adSlots` và lọc thẻ quảng cáo/cảnh báo AdBlock từ `ytInitialPlayerResponse`, `ytInitialData`, `fetch` (`/youtubei/v1/player`, `ad_break`, `next`, `browse`, `search`) và `XMLHttpRequest` mà vẫn giữ nguyên `streamingData`, `playbackTracking` và `playerConfig`. |
-| **Watchdog trình phát an toàn** | Quan sát riêng `#movie_player` (không làm lag DOM); ưu tiên bấm nút Skip, chỉ tua/tăng tốc khi buffer MSE đã sẵn sàng (`readyState >= 2`), và luôn khôi phục âm lượng/tốc độ gốc ngay khi hết quảng cáo. |
-| **Dọn giao diện &amp; Shorts / YT Music** | Ẩn banner, quảng cáo bảng tin (kèm thẻ cha để không tạo ô trống), tự lướt qua reel quảng cáo trên YouTube Shorts và ẩn banner quảng bá trên YouTube Music. |
-| **Vượt cảnh báo AdBlock** | Tự động gỡ hộp thoại `ytd-enforcement-message-view-model` và tiếp tục phát video nếu bị tạm dừng. |
-| **SponsorBlock &amp; Hoàn tác** | Tự động bỏ qua đoạn `sponsor`, `selfpromo`, `interaction` trên cả video thường lẫn YouTube Shorts; gộp đoạn liền kề, đánh dấu màu trên thanh tiến trình và có nút **Hoàn tác** ngay trên thông báo player. |
-| **Tự động giữ phát liên tục** | Tự động bấm xác nhận hộp thoại *"Video đã tạm dừng. Tiếp tục xem?"* trên YouTube và YouTube Music để nghe nhạc/xem playlist không bị gián đoạn. |
-| **Whitelist &amp; Sao lưu JSON** | Nhận diện kênh trên Video, Trang kênh, Shorts và YouTube Music để bỏ qua chỉ với 1 bấm; hỗ trợ **Xuất / Nhập** cấu hình (`yt-adshield-settings.json`) kèm thông báo trạng thái. |
-| **Thống kê &amp; Phím tắt** | Theo dõi số quảng cáo chặn hôm nay, tổng số đã chặn, thời gian ước tính tiết kiệm được; bật/tắt nhanh bằng `Alt + Shift + A`. |
+| **Chặn tầng mạng (DNR)** | Chặn an toàn các domain/telemetry quảng cáo (`doubleclick.net`, `googlesyndication.com`, `googleadservices.com`, `adservice.google.com`, `google.com/pagead/`, `/api/stats/ads`, `qoe/watchtime/delayplay?adformat=`) mà không làm hỏng luồng phát video. |
+| **Lọc dữ liệu tầng `MAIN`** | Làm rỗng mảng `adPlacements`, `playerAds`, `adSlots` và lọc thẻ quảng cáo/cảnh báo AdBlock từ `ytInitialPlayerResponse`, `ytInitialData`, `raw_player_response`, `fetch` (`/youtubei/v1/player`, `ad_break`, `next`, `browse`, `search`) và `XMLHttpRequest` mà vẫn giữ nguyên `streamingData`, `playbackTracking` và `playerConfig`. |
+| **Watchdog trình phát an toàn** | Quan sát riêng `#movie_player` (không làm lag DOM); ưu tiên bấm nút Skip, chỉ tua/tăng tốc khi buffer MSE đã sẵn sàng (`readyState >= 2`), và luôn khôi phục nguyên trạng âm lượng/tốc độ gốc khi hết quảng cáo. |
+| **Dọn giao diện, Shorts &amp; YT Music** | Ẩn banner, quảng cáo bảng tin bằng CSS class đảo ngược được (`.yt-adshield-hidden`, kèm thẻ cha tránh tạo ô trống), tự lướt qua reel quảng cáo trên YouTube Shorts và ẩn banner quảng bá trên YouTube Music. |
+| **Vượt cảnh báo AdBlock** | Tự động gỡ hộp thoại `ytd-enforcement-message-view-model` và phát tiếp video nếu bị tạm dừng. |
+| **SponsorBlock &amp; Hoàn tác** | Tự động bỏ qua đoạn `sponsor`, `selfpromo`, `interaction` trên cả video thường lẫn YouTube Shorts; gộp đoạn liền kề, đánh dấu màu trực quan trên thanh tiến trình và có nút **Hoàn tác** ngay trên thông báo player. |
+| **Tự động giữ phát liên tục** | Tự động xác nhận hộp thoại *"Video đã tạm dừng. Tiếp tục xem?"* trên YouTube và YouTube Music để nghe nhạc / xem playlist liên tục. |
+| **Whitelist &amp; Sao lưu JSON** | Nhận diện kênh trên Video, Trang kênh, YouTube Shorts và YouTube Music để bỏ qua chỉ với 1 bấm; hỗ trợ **Xuất / Nhập** cấu hình (`yt-adshield-settings.json`) kèm thông báo trạng thái và xác nhận 2 bước khi Đặt lại thống kê. |
+| **Thống kê &amp; Phím tắt** | Ghi nhận đồng bộ qua hàng đợi chống ghi đè giữa nhiều tab (lượt chặn hôm nay, tổng lượt chặn, thời gian ước tính tiết kiệm); bật/tắt nhanh bằng `Alt + Shift + A`. |
 
 ## Cài đặt
 
-> Extension chưa phát hành lên Chrome Web Store, bạn có thể cài đặt trực tiếp dưới dạng **Load unpacked** trong vài bước:
+> Extension được cài trực tiếp dưới dạng **Load unpacked** trong vài bước:
 
 1. Tải mã nguồn về máy:
    ```bash
@@ -75,31 +76,37 @@ flowchart LR
    - Microsoft Edge: `edge://extensions`
 3. Bật công tắc **Developer mode** (Chế độ dành cho nhà phát triển).
 4. Nhấn **Load unpacked** (Tải tiện ích đã giải nén) và chọn thư mục `block-ads-ytb`.
-5. Mở hoặc tải lại tab YouTube / YouTube Music để bắt đầu sử dụng.
+5. Mở hoặc tải lại cứng tab YouTube / YouTube Music (`Ctrl + F5`) để bắt đầu sử dụng.
 
 ## Hướng dẫn sử dụng
 
 - **Bật / Tắt nhanh**: Bấm vào biểu tượng YT AdShield trên thanh công cụ hoặc nhấn tổ hợp phím **`Alt + Shift + A`**.
-- **Tùy chỉnh từng lớp chặn**: Mở popup để bật/tắt riêng *Quảng cáo Video & Player*, *Tự động tua & bấm Bỏ qua*, *Banner/Feed/Shorts*, và *SponsorBlock*.
-- **Ủng hộ kênh yêu thích**: Khi đang xem video hoặc trang kênh, mở popup và nhấn **Bỏ qua kênh** để thêm vào danh sách whitelist.
-- **Sao lưu cấu hình**: Dùng nút **Xuất** / **Nhập** ở cuối popup để lưu hoặc chuyển cài đặt sang máy khác.
+- **Tùy chỉnh từng lớp bảo vệ**: Mở popup để bật/tắt riêng 5 mục:
+  1. *Chặn quảng cáo Video & Player*
+  2. *Tự động tua & bấm Bỏ qua*
+  3. *Ẩn Banner, Feed & Shorts Ads*
+  4. *Bỏ qua đoạn tài trợ (SponsorBlock)*
+  5. *Tự tiếp tục khi hỏi "Vẫn đang xem?"*
+- **Hoàn tác SponsorBlock**: Khi thông báo đã bỏ qua đoạn tài trợ hiện ở góc trên bên phải player, bấm **Hoàn tác** để quay lại đầu đoạn đó ngay lập tức.
+- **Ủng hộ kênh yêu thích**: Khi đang xem video, Shorts, trang kênh hoặc YouTube Music, mở popup và nhấn **Bỏ qua kênh** để thêm vào danh sách whitelist.
+- **Sao lưu / Khôi phục**: Dùng nút **Xuất** / **Nhập** ở cuối popup để lưu hoặc chuyển cài đặt sang máy khác.
 
 ## Cấu trúc mã nguồn
 
 ```text
 block-ads-ytb/
 ├── manifest.json               # Cấu hình tiện ích chuẩn Manifest V3
-├── background.js               # Service worker: đồng bộ DNR, thống kê, cache SponsorBlock, phím tắt
+├── background.js               # Service worker: đồng bộ DNR, hàng đợi thống kê, cache SponsorBlock, phím tắt
 ├── popup.html                  # Giao diện popup chính
 ├── popup.css                   # Giao diện dark-mode cho popup
-├── popup.js                    # Logic popup: tùy chọn, whitelist, xuất/nhập JSON
+├── popup.js                    # Logic popup: 5 tùy chọn, whitelist, xuất/nhập JSON, xác nhận đặt lại
 ├── content/
-│   ├── page-interceptor.js     # Can thiệp MAIN world: JSON.parse, Response, XHR, sendBeacon, skipAd
-│   └── ad-blocker.js           # Isolated world: watchdog trình phát, DOM/Shorts, SponsorBlock, toast
+│   ├── page-interceptor.js     # MAIN world: lọc ytInitial*, raw_player_response, fetch, XHR, sendBeacon
+│   └── ad-blocker.js           # Isolated world: player watchdog, DOM/Shorts, SponsorBlock + Undo, idle-confirm
 ├── rules/
-│   └── yt-ads.json             # Bộ quy tắc chặn mạng Declarative Net Request
+│   └── yt-ads.json             # Bộ quy tắc chặn mạng Declarative Net Request an toàn
 ├── styles/
-│   └── hide-ads.css            # CSS ẩn quảng cáo, toast thông báo và vạch SponsorBlock
+│   └── hide-ads.css            # CSS ẩn quảng cáo (.yt-adshield-hidden), toast + Undo, vạch SponsorBlock
 ├── icons/
 │   ├── icon16.png
 │   ├── icon48.png
@@ -108,7 +115,7 @@ block-ads-ytb/
 └── README.en.md                # English documentation
 ```
 
-## Quyền truy cập &amp; Quyền riêng tư
+## Quyền truy cập và Quyền riêng tư
 
 | Quyền | Mục đích sử dụng |
 | :--- | :--- |
@@ -117,16 +124,23 @@ block-ads-ytb/
 | `activeTab` | Chỉ đọc thông tin tab YouTube hiện tại khi bạn mở popup để tải lại tab hoặc thêm kênh vào whitelist. |
 
 - **Kết nối bên ngoài**: Extension chỉ gửi yêu cầu tới `https://sponsor.ajay.app` (khi bật **SponsorBlock**) kèm `videoID` công khai để lấy mốc thời gian đoạn tài trợ.
-- **Không thu thập dữ liệu**: Không theo dõi, không lưu lịch sử xem, và không gửi bất kỳ dữ liệu cá nhân nào ra ngoài.
+- **Không thu thập dữ liệu**: Không theo dõi, không lưu lịch sử xem và không gửi bất kỳ dữ liệu cá nhân nào ra ngoài.
+
+## Lịch sử phiên bản
+
+- **v1.7.0**: Rà soát và sửa lỗi iframe/whitelist, chống race condition thống kê đa tab, chuyển ẩn DOM sang class đảo ngược được; bổ sung nút **Hoàn tác** SponsorBlock, hỗ trợ SponsorBlock cho Shorts, nhận diện kênh trên Shorts/YT Music, và tự động xác nhận hộp thoại *"Vẫn đang xem?"*.
+- **v1.6.0**: Sửa triệt để lỗi màn hình đen & crash trình phát (bỏ ẩn `<video>`, kiểm tra buffer MSE trước khi tua, bảo toàn `streamingData`/`playbackTracking`/`playerConfig`, tối ưu observer).
+- **v1.5.0**: Thiết kế lại bộ icon gradient sắc nét, mở rộng bộ lọc quảng cáo & tài liệu song ngữ.
+- **v1.0.0 – v1.4.0**: Phiên bản đầu tiên, thêm whitelist kênh, SponsorBlock + vạch đánh dấu tiến trình, thống kê thời gian tiết kiệm và sao lưu JSON.
 
 ## Khắc phục sự cố
 
-- **Vẫn thấy quảng cáo sau khi cài đặt**: Hãy nhấn nút **Tải lại** trên tab YouTube (hoặc nút **Reload** trong `chrome://extensions`) để `page-interceptor.js` được nạp trước khi trang khởi tạo.
-- **Trình phát báo lỗi chặn quảng cáo**: Đảm bảo bạn không bật đồng thời nhiều extension chặn quảng cáo khác xung đột với nhau, sau đó tải lại trang.
+- **Vẫn thấy quảng cáo sau khi cập nhật / cài đặt**: Vào `chrome://extensions` bấm **Reload** trên thẻ **YT AdShield**, sau đó nhấn **`Ctrl + F5`** trên tab YouTube để nạp lại script từ đầu.
+- **Trình phát báo lỗi chặn quảng cáo**: Đảm bảo không bật song song nhiều extension chặn quảng cáo YouTube khác gây xung đột, sau đó tải lại trang.
 
 ## Đóng góp
 
-Mọi đóng góp (Pull Request, báo lỗi Issue, đề xuất selector/endpoint mới) đều được hoan nghênh:
+Mọi đóng góp (Pull Request, báo lỗi Issue, đề xuất cải tiến) đều được hoan nghênh:
 
 1. Fork repository này.
 2. Tạo nhánh tính năng mới (`git checkout -b feat/ten-tinh-nang`).
